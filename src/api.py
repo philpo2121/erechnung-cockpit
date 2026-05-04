@@ -9,8 +9,10 @@ Endpoints:
     GET  /jobs        — JSON list of recent jobs
     GET  /jobs/{id}   — JSON single job
 
-All endpoints (except /health and HTML pages) require ``X-API-Key``
-when ``API_KEY`` is set in the environment.
+Auth: only ``POST /process`` requires ``X-API-Key`` (when ``API_KEY`` is set).
+All read-only endpoints — including the dashboard, ``/jobs`` and ``/stats`` —
+are public so the browser frontend works without injecting the key. For
+production, gate read access via session-auth or a reverse proxy.
 """
 
 from __future__ import annotations
@@ -140,7 +142,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "lexware_dry_run": settings.lexware_dry_run,
         }
 
-    @app.get("/stats", dependencies=[Depends(require_key)])
+    @app.get("/stats")
     async def stats() -> dict[str, Any]:
         s = await store.stats_today()
         try:
@@ -155,12 +157,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             s["api_cost_eur_today"] = "0.00"
         return s
 
-    @app.get("/jobs", dependencies=[Depends(require_key)])
+    @app.get("/jobs")
     async def list_jobs(limit: int = 20) -> list[dict[str, Any]]:
         rows = await store.list_recent(limit=max(1, min(limit, 200)))
         return [r.model_dump(mode="json") for r in rows]
 
-    @app.get("/jobs/{job_id}", dependencies=[Depends(require_key)])
+    @app.get("/jobs/{job_id}")
     async def get_job(job_id: str) -> dict[str, Any]:
         row = await store.get(job_id)
         if row is None:

@@ -69,17 +69,42 @@ class TestStats:
 
 
 class TestApiKeyEnforcement:
-    def test_no_key_when_required(self, authed_client: TestClient) -> None:
+    """Only POST /process requires X-API-Key. GET endpoints are public."""
+
+    def test_get_jobs_is_public(self, authed_client: TestClient) -> None:
         r = authed_client.get("/jobs")
+        assert r.status_code == 200
+
+    def test_get_stats_is_public(self, authed_client: TestClient) -> None:
+        r = authed_client.get("/stats")
+        assert r.status_code == 200
+
+    def test_post_process_no_key_rejected(self, authed_client: TestClient, ubl_invoice_xml) -> None:
+        with ubl_invoice_xml.open("rb") as fh:
+            r = authed_client.post("/process", files={"file": ("x.xml", fh, "application/xml")})
         assert r.status_code == 401
 
-    def test_wrong_key(self, authed_client: TestClient) -> None:
-        r = authed_client.get("/jobs", headers={"X-API-Key": "wrong"})
+    def test_post_process_wrong_key_rejected(
+        self, authed_client: TestClient, ubl_invoice_xml
+    ) -> None:
+        with ubl_invoice_xml.open("rb") as fh:
+            r = authed_client.post(
+                "/process",
+                files={"file": ("x.xml", fh, "application/xml")},
+                headers={"X-API-Key": "wrong"},
+            )
         assert r.status_code == 403
 
-    def test_correct_key_passes(self, authed_client: TestClient) -> None:
-        r = authed_client.get("/jobs", headers={"X-API-Key": "super-secret"})
-        assert r.status_code == 200
+    def test_post_process_correct_key_passes(
+        self, authed_client: TestClient, ubl_invoice_xml
+    ) -> None:
+        with ubl_invoice_xml.open("rb") as fh:
+            r = authed_client.post(
+                "/process",
+                files={"file": ("x.xml", fh, "application/xml")},
+                headers={"X-API-Key": "super-secret"},
+            )
+        assert r.status_code == 202
 
 
 class TestProcessHappyPath:
