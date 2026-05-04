@@ -8,6 +8,18 @@ Aktueller Stand: **Schritt 5 — Demo-tauglich**: FastAPI-Service + Inbox-Watche
 
 Siehe [`DEMO-CHECKLISTE.md`](DEMO-CHECKLISTE.md) für die 3-Terminal-Demo.
 
+## Screenshots
+
+> Lokale Screenshots werden nicht versioniert. Zum Erstellen:
+>
+> 1. `python scripts/serve.py` starten
+> 2. `curl -X POST http://127.0.0.1:8000/process -H 'X-API-Key: demo-key-change-me' -F file=@$HOME/erechnung-demo/test-data/demo-rechnung.xml` ausführen
+> 3. Browser → <http://127.0.0.1:8000/> → Cmd/Ctrl+Shift+P → „Capture full size screenshot"
+> 4. Detail-Seite via Klick auf Tabellen-Zeile, gleicher Screenshot-Befehl
+>
+> Empfohlene Frame-Größen für LinkedIn / Pitch-Deck: 1440×900 (Desktop), 390×844 (Mobile).
+> Drei Aufnahmen reichen: leeres Dashboard (Skeleton-Loader), gefüllt (5+ Jobs), Detail-Seite einer XRechnung mit grünen Stages.
+
 ## Setup
 
 ```bash
