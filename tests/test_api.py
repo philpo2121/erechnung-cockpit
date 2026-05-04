@@ -1,11 +1,9 @@
-"""FastAPI endpoint tests via TestClient — fully mocked, no live API calls."""
+"""FastAPI endpoint tests for the Step 5 demo API."""
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
-from decimal import Decimal
+import time
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,171 +11,151 @@ from pydantic import SecretStr
 
 from src.api import create_app
 from src.config import get_settings
-from src.lexware_client import LexwareUploadResult
-from src.models import (
-    Adresse,
-    DetectionDetails,
-    DetectionResult,
-    Empfaenger,
-    InvoiceData,
-    InvoiceFormat,
-    Lieferant,
-    Position,
-)
-from src.pipeline import PipelineResult, StageResult
-
-
-def _invoice_dict() -> dict:
-    inv = InvoiceData(
-        rechnungsnummer="API-1",
-        rechnungsdatum=date(2024, 1, 1),
-        waehrung="EUR",
-        lieferant=Lieferant(adresse=Adresse(name="Seller")),
-        empfaenger=Empfaenger(adresse=Adresse(name="Buyer")),
-        positionen=[
-            Position(
-                pos_nummer=1,
-                beschreibung="X",
-                menge=Decimal("1"),
-                einzelpreis_netto=Decimal("100"),
-                gesamtpreis_netto=Decimal("100"),
-                ust_satz_prozent=Decimal("19"),
-            )
-        ],
-        summe_netto=Decimal("100"),
-        summe_ust=Decimal("19"),
-        summe_brutto=Decimal("119"),
-        extraction_method="xml_ubl",
-    )
-    return inv.model_dump(mode="json")
-
-
-def _stub_pipeline_result() -> PipelineResult:
-    now = datetime.now(UTC)
-    return PipelineResult(
-        file_path="x",
-        pipeline_id="00000000-0000-0000-0000-000000000000",
-        started_at=now,
-        completed_at=now,
-        overall_success=True,
-        requires_human_review=False,
-        stages=[
-            StageResult(
-                stage="detect",
-                success=True,
-                duration_ms=1,
-                output_summary="format=xrechnung_xml",
-            ),
-            StageResult(stage="extract", success=True, duration_ms=2, output_summary="ok"),
-        ],
-        detection=DetectionResult(
-            file_path="x",
-            format=InvoiceFormat.XRECHNUNG_XML,
-            confidence=1.0,
-            details=DetectionDetails(mime_type="text/xml", file_size_bytes=200),
-        ),
-    )
 
 
 @pytest.fixture
-def client_no_auth(tmp_path: Path) -> TestClient:
+def client(tmp_path: Path):
     settings = get_settings().model_copy(
         update={
-            "cost_log_path": tmp_path / "costs.jsonl",
             "archive_dir": tmp_path / "archive",
-            "api_auth_token": SecretStr(""),
+            "cost_log_path": tmp_path / "costs.jsonl",
+            "api_key": SecretStr(""),
+            "lexware_dry_run": True,
         }
     )
-    return TestClient(create_app(settings))
+    with TestClient(create_app(settings)) as c:
+        yield c
 
 
 @pytest.fixture
-def client_with_auth(tmp_path: Path) -> TestClient:
+def authed_client(tmp_path: Path):
     settings = get_settings().model_copy(
         update={
-            "cost_log_path": tmp_path / "costs.jsonl",
             "archive_dir": tmp_path / "archive",
-            "api_auth_token": SecretStr("super-secret"),
+            "cost_log_path": tmp_path / "costs.jsonl",
+            "api_key": SecretStr("super-secret"),
+            "lexware_dry_run": True,
         }
     )
-    return TestClient(create_app(settings))
+    with TestClient(create_app(settings)) as c:
+        yield c
 
 
 class TestHealth:
-    def test_healthz(self, client_no_auth: TestClient) -> None:
-        r = client_no_auth.get("/healthz")
+    def test_healthz(self, client: TestClient) -> None:
+        r = client.get("/health")
         assert r.status_code == 200
         body = r.json()
         assert body["status"] == "ok"
+        assert body["lexware_dry_run"] is True
 
 
-class TestAuth:
-    def test_no_token_passes_when_disabled(self, client_no_auth: TestClient) -> None:
-        with patch("src.api.LexwareClient") as lex_mock:
-            instance = lex_mock.return_value.__enter__.return_value
-            instance.find_or_create_contact.return_value = "c-1"
-            instance.upload_voucher.return_value = LexwareUploadResult(
-                voucher_id="v-1",
-                contact_id="c-1",
-                permalink_url="https://app.lexware.de/permalink/vouchers/view/v-1",
-                file_attached=False,
-            )
-            r = client_no_auth.post("/lexware/push", json=_invoice_dict())
+class TestDashboardHtml:
+    def test_root_returns_html(self, client: TestClient) -> None:
+        r = client.get("/")
         assert r.status_code == 200
+        assert r.headers["content-type"].startswith("text/html")
+        assert "Eingangsrechnungen" in r.text
 
-    def test_missing_bearer_when_required(self, client_with_auth: TestClient) -> None:
-        r = client_with_auth.post("/lexware/push", json=_invoice_dict())
+
+class TestStats:
+    def test_stats_when_empty(self, client: TestClient) -> None:
+        r = client.get("/stats")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["total"] == 0
+        assert body["completed"] == 0
+        assert body["success_rate"] == 0.0
+
+
+class TestApiKeyEnforcement:
+    def test_no_key_when_required(self, authed_client: TestClient) -> None:
+        r = authed_client.get("/jobs")
         assert r.status_code == 401
 
-    def test_wrong_token_rejected(self, client_with_auth: TestClient) -> None:
-        r = client_with_auth.post(
-            "/lexware/push",
-            json=_invoice_dict(),
-            headers={"Authorization": "Bearer wrong"},
-        )
+    def test_wrong_key(self, authed_client: TestClient) -> None:
+        r = authed_client.get("/jobs", headers={"X-API-Key": "wrong"})
         assert r.status_code == 403
 
-
-class TestDetect:
-    def test_detect_xml(self, client_no_auth: TestClient, ubl_invoice_xml: Path) -> None:
-        with ubl_invoice_xml.open("rb") as fh:
-            r = client_no_auth.post("/detect", files={"file": ("test.xml", fh, "application/xml")})
+    def test_correct_key_passes(self, authed_client: TestClient) -> None:
+        r = authed_client.get("/jobs", headers={"X-API-Key": "super-secret"})
         assert r.status_code == 200
-        assert r.json()["format"] == "xrechnung_xml"
 
 
-class TestPipelineEndpoint:
-    def test_pipeline_routes_through_orchestrator(
-        self, client_no_auth: TestClient, ubl_invoice_xml: Path
+class TestProcessHappyPath:
+    def test_process_xrechnung_runs_to_completion(
+        self, client: TestClient, ubl_invoice_xml: Path
     ) -> None:
-        with (
-            ubl_invoice_xml.open("rb") as fh,
-            patch("src.api.ProcessInvoicePipeline") as orch_mock,
-        ):
-            orch_mock.return_value.run.return_value = _stub_pipeline_result()
-            r = client_no_auth.post(
-                "/pipeline?upload=false&archive=false",
-                files={"file": ("test.xml", fh, "application/xml")},
+        with ubl_invoice_xml.open("rb") as fh:
+            r = client.post(
+                "/process",
+                files={"file": ("01.01a-INVOICE_ubl.xml", fh, "application/xml")},
             )
-        assert r.status_code == 200
+        assert r.status_code == 202
         body = r.json()
-        assert body["overall_success"] is True
-        assert body["pipeline_id"]
-        assert isinstance(body["stages"], list)
+        assert body["status"] == "pending"
+        job_id = body["job_id"]
+
+        # Poll the job until it's no longer pending/running.
+        deadline = time.monotonic() + 10
+        last = None
+        while time.monotonic() < deadline:
+            r = client.get(f"/jobs/{job_id}")
+            assert r.status_code == 200
+            last = r.json()
+            if last["status"] in {"completed", "failed"}:
+                break
+            time.sleep(0.1)
+        assert last is not None
+        assert last["status"] in {"completed", "failed"}, last
 
 
-class TestLexwarePushEndpoint:
-    def test_lexware_push_calls_client(self, client_no_auth: TestClient) -> None:
-        with patch("src.api.LexwareClient") as lex_mock:
-            instance = lex_mock.return_value.__enter__.return_value
-            instance.find_or_create_contact.return_value = "c-1"
-            instance.upload_voucher.return_value = LexwareUploadResult(
-                voucher_id="v-1",
-                contact_id="c-1",
-                permalink_url="https://app.lexware.de/permalink/vouchers/view/v-1",
-                file_attached=False,
-            )
-            r = client_no_auth.post("/lexware/push", json=_invoice_dict())
-        assert r.status_code == 200
+class TestProcessIdempotency:
+    def test_second_upload_marks_duplicate(self, client: TestClient, ubl_invoice_xml: Path) -> None:
+        # First upload — let it complete.
+        with ubl_invoice_xml.open("rb") as fh:
+            r = client.post("/process", files={"file": ("a.xml", fh, "application/xml")})
+        first_id = r.json()["job_id"]
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            r = client.get(f"/jobs/{first_id}")
+            if r.json()["status"] == "completed":
+                break
+            time.sleep(0.1)
+
+        # Second upload of identical bytes.
+        with ubl_invoice_xml.open("rb") as fh:
+            r = client.post("/process", files={"file": ("a.xml", fh, "application/xml")})
         body = r.json()
-        assert body["voucher_id"] == "v-1"
+        assert body["status"] == "duplicate"
+        assert body["duplicate_of"] == first_id
+
+
+class TestJobsList:
+    def test_jobs_list_after_upload(self, client: TestClient, ubl_invoice_xml: Path) -> None:
+        with ubl_invoice_xml.open("rb") as fh:
+            client.post("/process", files={"file": ("x.xml", fh, "application/xml")})
+        r = client.get("/jobs?limit=10")
+        assert r.status_code == 200
+        rows = r.json()
+        assert len(rows) >= 1
+        assert "file_hash" in rows[0]
+
+
+class TestJobDetailHtml:
+    def test_html_detail_renders_after_upload(
+        self, client: TestClient, ubl_invoice_xml: Path
+    ) -> None:
+        with ubl_invoice_xml.open("rb") as fh:
+            r = client.post("/process", files={"file": ("x.xml", fh, "application/xml")})
+        job_id = r.json()["job_id"]
+        # Don't wait for completion; the detail page must render any state.
+        r = client.get(f"/jobs/{job_id}/view")
+        assert r.status_code == 200
+        assert "Pipeline" in r.text or job_id[:8] in r.text
+
+
+class TestEmptyUploadRejected:
+    def test_empty_body_400(self, client: TestClient) -> None:
+        r = client.post("/process", files={"file": ("empty.pdf", b"", "application/pdf")})
+        assert r.status_code == 400

@@ -1,166 +1,229 @@
-"""FastAPI HTTP layer for the e-invoice cockpit.
+"""FastAPI HTTP layer for the e-invoice cockpit (Step 5: dashboard + jobs).
 
 Endpoints:
-    GET  /healthz              — liveness check
-    POST /detect               — multipart upload, returns DetectionResult
-    POST /extract              — multipart upload, returns InvoiceData
-    POST /pipeline             — multipart upload, returns PipelineResult
-    POST /lexware/push         — body: InvoiceData, returns LexwarePushResult
-    POST /lexware/push-from-pipeline — multipart upload, runs pipeline + push if "ok"
+    GET  /            — HTML dashboard
+    GET  /jobs/{id}/view — HTML detail page
+    GET  /health      — liveness
+    GET  /stats       — JSON daily summary
+    POST /process     — multipart upload, kicks off pipeline (BackgroundTask)
+    GET  /jobs        — JSON list of recent jobs
+    GET  /jobs/{id}   — JSON single job
+
+All endpoints (except /health and HTML pages) require ``X-API-Key``
+when ``API_KEY`` is set in the environment.
 """
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import tempfile
-from collections.abc import Callable
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import structlog
 from fastapi import (
+    BackgroundTasks,
     Depends,
     FastAPI,
     File,
+    Header,
     HTTPException,
     Request,
     UploadFile,
 )
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.templating import Jinja2Templates
 
 from src.config import Settings, get_settings
-from src.extractor_router import InvoiceExtractor
-from src.format_detector import detect_format
-from src.lexware_client import (
-    LexwareClient,
-    LexwareConfigError,
-    LexwareError,
-    LexwareUploadResult,
-)
+from src.cost_tracker import CostTracker
+from src.job_store import JobStatus, JobStore
 from src.logging_setup import configure_logging
-from src.models import InvoiceData
 from src.pipeline import ProcessInvoicePipeline
-from src.vision_extractor import VisionExtractionError
-from src.xml_extractor import ExtractionError
 
 logger = structlog.get_logger(__name__)
 
+TEMPLATES_DIR = Path(__file__).resolve().parent / "dashboard" / "templates"
 
-def _make_auth_dep(settings: Settings) -> Callable[[Request], None]:
-    """Build a Bearer-token dependency bound to *settings*.
 
-    Disabled when ``API_AUTH_TOKEN`` is empty.
-    """
+def _sha256_of_bytes(data: bytes) -> str:
+    h = hashlib.sha256()
+    h.update(data)
+    return h.hexdigest()
 
-    expected = settings.api_auth_token.get_secret_value()
 
-    def _dep(request: Request) -> None:
+def _make_api_key_dep(settings: Settings) -> Callable[[str | None], Awaitable[None]]:
+    """Build a dependency that enforces ``X-API-Key`` when configured."""
+
+    expected = settings.api_key.get_secret_value()
+
+    async def _dep(x_api_key: str | None = Header(default=None)) -> None:
         if not expected:
             return
-        header = request.headers.get("authorization", "")
-        if not header.startswith("Bearer "):
-            raise HTTPException(status_code=401, detail="missing bearer token")
-        if header.removeprefix("Bearer ").strip() != expected:
-            raise HTTPException(status_code=403, detail="invalid token")
+        if not x_api_key:
+            raise HTTPException(status_code=401, detail="missing X-API-Key")
+        if x_api_key != expected:
+            raise HTTPException(status_code=403, detail="invalid X-API-Key")
 
     return _dep
 
 
-def _save_upload(upload: UploadFile) -> Path:
-    """Write *upload* to a NamedTemporaryFile, preserving suffix for sniffing."""
-    suffix = Path(upload.filename or "uploaded").suffix or ""
-    fd = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
+async def _run_pipeline_for_job(
+    *, settings: Settings, job_id: str, file_path: Path, store: JobStore
+) -> None:
+    """BackgroundTask: run the pipeline and persist the result."""
+    await store.mark_running(job_id)
     try:
-        upload.file.seek(0)
-        while chunk := upload.file.read(64 * 1024):
-            fd.write(chunk)
-    finally:
-        fd.close()
-    return Path(fd.name)
+        pipeline = ProcessInvoicePipeline(settings)
+        result = await asyncio.to_thread(pipeline.run, file_path, upload=True, archive=True)
+        await store.mark_completed(job_id, pipeline_result_json=result.model_dump(mode="json"))
+        logger.info(
+            "job_completed",
+            job_id=job_id,
+            overall_success=result.overall_success,
+        )
+    except Exception as exc:
+        logger.exception("job_failed", job_id=job_id, error=str(exc))
+        await store.mark_failed(job_id, error=f"{type(exc).__name__}: {exc}")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    """Construct the FastAPI application.
-
-    Args:
-        settings: Optional settings override (used by tests).
-
-    Returns:
-        Configured :class:`FastAPI` app.
-    """
+    """Construct the FastAPI app."""
     settings = settings or get_settings()
     configure_logging(level=settings.log_level, fmt=settings.log_format)
 
+    db_path = settings.archive_dir / "jobs.db"
+    store = JobStore(db_path)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        await store.init()
+        yield
+
     app = FastAPI(
         title="E-Rechnungs-Cockpit API",
-        version="0.4.0",
-        description="Detect, extract, validate, push e-invoices.",
+        version="0.5.0",
+        description=(
+            "Demo-tauglicher End-to-End-Service: detect, extract, validate, "
+            "Lexware-Push (dry-run) — mit Inbox-Watcher und Web-Dashboard."
+        ),
+        lifespan=lifespan,
     )
+    require_key = _make_api_key_dep(settings)
+    templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
-    require_auth = _make_auth_dep(settings)
+    # ─── HTML ──────────────────────────────────────────────────────────────────
 
-    def _settings_dep() -> Settings:
-        return settings
+    @app.get("/", response_class=HTMLResponse)
+    async def dashboard_root(request: Request) -> HTMLResponse:
+        return templates.TemplateResponse(request, "index.html", {})
 
-    @app.get("/healthz")
-    def healthz() -> dict[str, str]:
-        return {"status": "ok", "version": app.version}
+    @app.get("/jobs/{job_id}/view", response_class=HTMLResponse)
+    async def dashboard_job_detail(job_id: str, request: Request) -> HTMLResponse:
+        job = await store.get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="job not found")
+        return templates.TemplateResponse(
+            request, "job_detail.html", {"job": job.model_dump(mode="json")}
+        )
 
-    @app.post("/detect", dependencies=[Depends(require_auth)])
-    async def detect(file: UploadFile = File(...)) -> dict[str, Any]:
-        path = _save_upload(file)
+    # ─── JSON ──────────────────────────────────────────────────────────────────
+
+    @app.get("/health")
+    async def health() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "version": app.version,
+            "lexware_dry_run": settings.lexware_dry_run,
+        }
+
+    @app.get("/stats", dependencies=[Depends(require_key)])
+    async def stats() -> dict[str, Any]:
+        s = await store.stats_today()
         try:
-            return detect_format(path).model_dump(mode="json")
-        finally:
-            path.unlink(missing_ok=True)
+            tracker = CostTracker(
+                log_path=settings.cost_log_path, usd_eur_rate=settings.usd_eur_rate
+            )
+            today = tracker.report("today")
+            s["api_cost_usd_today"] = str(today.total_cost_usd)
+            s["api_cost_eur_today"] = str(today.total_cost_eur)
+        except Exception:
+            s["api_cost_usd_today"] = "0.00"
+            s["api_cost_eur_today"] = "0.00"
+        return s
 
-    @app.post("/extract", dependencies=[Depends(require_auth)])
-    async def extract(
+    @app.get("/jobs", dependencies=[Depends(require_key)])
+    async def list_jobs(limit: int = 20) -> list[dict[str, Any]]:
+        rows = await store.list_recent(limit=max(1, min(limit, 200)))
+        return [r.model_dump(mode="json") for r in rows]
+
+    @app.get("/jobs/{job_id}", dependencies=[Depends(require_key)])
+    async def get_job(job_id: str) -> dict[str, Any]:
+        row = await store.get(job_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="job not found")
+        return row.model_dump(mode="json")
+
+    @app.post("/process", dependencies=[Depends(require_key)])
+    async def process(
+        background: BackgroundTasks,
         file: UploadFile = File(...),
-        force_vision: bool = False,
-        s: Settings = Depends(_settings_dep),
     ) -> JSONResponse:
-        path = _save_upload(file)
-        try:
-            extractor = InvoiceExtractor(s)
-            invoice = extractor.extract(path, force_vision=force_vision)
-            return JSONResponse(invoice.model_dump(mode="json"))
-        except (ExtractionError, VisionExtractionError) as exc:
-            raise HTTPException(status_code=422, detail=f"extraction_failed: {exc}") from exc
-        finally:
-            path.unlink(missing_ok=True)
+        body = await file.read()
+        if not body:
+            raise HTTPException(status_code=400, detail="empty file")
+        file_hash = _sha256_of_bytes(body)
+        file_name = file.filename or "uploaded"
 
-    @app.post("/pipeline", dependencies=[Depends(require_auth)])
-    async def pipeline(
-        file: UploadFile = File(...),
-        upload: bool = True,
-        archive: bool = True,
-        s: Settings = Depends(_settings_dep),
-    ) -> JSONResponse:
-        path = _save_upload(file)
-        try:
-            orchestrator = ProcessInvoicePipeline(s)
-            result = orchestrator.run(path, upload=upload, archive=archive)
-            return JSONResponse(result.model_dump(mode="json"))
-        finally:
-            path.unlink(missing_ok=True)
+        existing = await store.find_completed_by_hash(file_hash)
+        if existing is not None:
+            logger.info("duplicate_detected", existing_job_id=existing.id, hash=file_hash[:12])
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "job_id": existing.id,
+                    "status": JobStatus.DUPLICATE.value,
+                    "duplicate_of": existing.id,
+                    "file_hash": file_hash,
+                },
+            )
 
-    @app.post("/lexware/push", dependencies=[Depends(require_auth)])
-    async def lexware_push(
-        invoice: InvoiceData,
-        s: Settings = Depends(_settings_dep),
-    ) -> dict[str, Any]:
-        """Push a pre-extracted InvoiceData to Lexware (no file attachment)."""
+        # Persist the upload to a stable spot so the BackgroundTask can read it.
+        suffix = Path(file_name).suffix or ""
+        tmp_dir = settings.archive_dir / ".uploads"
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        fd = tempfile.NamedTemporaryFile(delete=False, dir=tmp_dir, suffix=suffix)
         try:
-            with LexwareClient(s) as client:
-                contact_id = client.find_or_create_contact(invoice.lieferant)
-                # No source file to attach in this lightweight endpoint.
-                empty = Path("/dev/null")
-                result: LexwareUploadResult = client.upload_voucher(invoice, empty, contact_id)
-        except LexwareConfigError as exc:
-            raise HTTPException(status_code=503, detail=f"lexware_setup: {exc}") from exc
-        except LexwareError as exc:
-            raise HTTPException(status_code=502, detail=f"lexware_failed: {exc}") from exc
-        return result.model_dump(mode="json")
+            fd.write(body)
+        finally:
+            fd.close()
+        upload_path = Path(fd.name)
+
+        job_id = str(uuid.uuid4())
+        await store.create(
+            job_id=job_id,
+            file_path=str(upload_path),
+            file_hash=file_hash,
+            file_name=file_name,
+        )
+        background.add_task(
+            _run_pipeline_for_job,
+            settings=settings,
+            job_id=job_id,
+            file_path=upload_path,
+            store=store,
+        )
+        return JSONResponse(
+            status_code=202,
+            content={
+                "job_id": job_id,
+                "status": JobStatus.PENDING.value,
+                "file_hash": file_hash,
+            },
+        )
 
     return app
 

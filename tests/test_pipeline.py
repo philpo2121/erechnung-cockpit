@@ -56,6 +56,18 @@ def settings(tmp_path: Path):
         update={
             "cost_log_path": tmp_path / "costs.jsonl",
             "archive_dir": tmp_path / "archive",
+            "lexware_dry_run": False,  # so the upload-stage actually calls LexwareClient
+        }
+    )
+
+
+@pytest.fixture
+def settings_dry_run(tmp_path: Path):
+    return get_settings().model_copy(
+        update={
+            "cost_log_path": tmp_path / "costs.jsonl",
+            "archive_dir": tmp_path / "archive",
+            "lexware_dry_run": True,
         }
     )
 

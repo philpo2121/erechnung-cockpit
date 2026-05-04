@@ -30,12 +30,16 @@ dependencies = [
     "python-multipart>=0.0.9",
     "factur-x>=3.4",
     "drafthorse>=2.4",
+    "aiosqlite>=0.20",
+    "watchdog>=4.0",
+    "jinja2>=3.1",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
     "pytest-cov>=5.0",
+    "pytest-asyncio>=0.23",
     "ruff>=0.6",
     "mypy>=1.10",
     "lxml-stubs>=0.5",
@@ -102,6 +106,7 @@ ignore_missing_imports = true
 minversion = "8.0"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+asyncio_mode = "auto"
 markers = [
     "integration: requires real test-data files",
 ]

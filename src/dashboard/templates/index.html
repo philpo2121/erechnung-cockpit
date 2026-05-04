@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Gamma Automations{% endblock %}
+
+{% block content %}
+<div class="mb-8">
+  <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Eingangsrechnungen</h1>
+  <p class="mt-1 text-sm text-slate-500">
+    Echtzeit-Status der automatisierten Verarbeitung. Aktualisiert sich alle 3 Sekunden.
+  </p>
+</div>
+
+<section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div class="text-xs font-medium uppercase tracking-wide text-slate-500">Heute verarbeitet</div>
+    <div id="stat-total" class="mt-2 text-3xl font-semibold text-slate-900">—</div>
+  </div>
+  <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div class="text-xs font-medium uppercase tracking-wide text-slate-500">Erfolgsrate</div>
+    <div id="stat-success" class="mt-2 text-3xl font-semibold text-slate-900">—</div>
+  </div>
+  <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div class="text-xs font-medium uppercase tracking-wide text-slate-500">Fehler</div>
+    <div id="stat-failed" class="mt-2 text-3xl font-semibold text-rose-600">—</div>
+  </div>
+  <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div class="text-xs font-medium uppercase tracking-wide text-slate-500">API-Kosten heute</div>
+    <div id="stat-cost" class="mt-2 text-3xl font-semibold text-slate-900">—</div>
+  </div>
+</section>
+
+<section class="mt-10">
+  <div class="flex items-center justify-between">
+    <h2 class="text-base font-semibold tracking-tight text-slate-900">Letzte Jobs</h2>
+    <span id="last-update" class="text-xs text-slate-400"></span>
+  </div>
+
+  <div class="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <table class="min-w-full divide-y divide-slate-200">
+      <thead class="bg-slate-50">
+        <tr class="text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+          <th class="px-4 py-3">Datei</th>
+          <th class="px-4 py-3">Status</th>
+          <th class="px-4 py-3">Lieferant</th>
+          <th class="px-4 py-3">Brutto</th>
+          <th class="px-4 py-3">Erstellt</th>
+          <th class="px-4 py-3"></th>
+        </tr>
+      </thead>
+      <tbody id="jobs-tbody" class="divide-y divide-slate-100 bg-white text-sm">
+        <tr><td colspan="6" class="px-4 py-12 text-center text-slate-400">Lade Jobs…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+  const STATUS_BADGE = {
+    pending:   "bg-yellow-100 text-yellow-800",
+    running:   "bg-sky-100 text-sky-800",
+    completed: "bg-emerald-100 text-emerald-800",
+    failed:    "bg-rose-100 text-rose-800",
+    duplicate: "bg-slate-100 text-slate-700",
+  };
+
+  function fmtTime(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    return d.toLocaleString("de-DE", {
+      day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+    });
+  }
+
+  function statusBadge(s) {
+    const cls = STATUS_BADGE[s] || "bg-slate-100 text-slate-700";
+    return `<span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${cls}">${s}</span>`;
+  }
+
+  function brutto(p) {
+    if (!p || !p.invoice_data) return "—";
+    return `${p.invoice_data.summe_brutto} ${p.invoice_data.waehrung}`;
+  }
+
+  function lieferant(p) {
+    if (!p || !p.invoice_data) return "—";
+    return p.invoice_data.lieferant.adresse.name;
+  }
+
+  async function refresh() {
+    try {
+      const [statsR, jobsR] = await Promise.all([
+        fetch("/stats"),
+        fetch("/jobs?limit=20"),
+      ]);
+      if (!statsR.ok || !jobsR.ok) throw new Error("API error");
+      const stats = await statsR.json();
+      const jobs = await jobsR.json();
+
+      document.getElementById("stat-total").textContent = stats.total ?? 0;
+      document.getElementById("stat-success").textContent =
+        ((stats.success_rate ?? 0) * 100).toFixed(0) + "%";
+      document.getElementById("stat-failed").textContent = stats.failed ?? 0;
+      document.getElementById("stat-cost").textContent =
+        "$" + (stats.api_cost_usd_today ?? "0.00");
+      document.getElementById("last-update").textContent =
+        "Letztes Update " + new Date().toLocaleTimeString("de-DE");
+      document.getElementById("api-pulse").classList.remove("hidden");
+
+      const tbody = document.getElementById("jobs-tbody");
+      if (!jobs.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-12 text-center text-slate-400">Noch keine Jobs.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = jobs.map(j => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3 font-medium text-slate-900 truncate max-w-[18rem]">${j.file_name}</td>
+          <td class="px-4 py-3">${statusBadge(j.status)}</td>
+          <td class="px-4 py-3 text-slate-700 truncate max-w-[16rem]">${lieferant(j.pipeline_result_json)}</td>
+          <td class="px-4 py-3 text-slate-700 tabular-nums">${brutto(j.pipeline_result_json)}</td>
+          <td class="px-4 py-3 text-slate-500">${fmtTime(j.created_at)}</td>
+          <td class="px-4 py-3 text-right">
+            <a href="/jobs/${j.id}/view" class="text-indigo-600 hover:text-indigo-700 text-xs font-medium">Details →</a>
+          </td>
+        </tr>
+      `).join("");
+    } catch (e) {
+      document.getElementById("api-pulse").classList.add("hidden");
+    }
+  }
+
+  refresh();
+  setInterval(refresh, 3000);
+</script>
+{% endblock %}

@@ -1,0 +1,224 @@
+{
+  "name": "Erechnung Cockpit — Inbox to Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "erechnung-inbox",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook (incoming invoice)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [200, 300],
+      "webhookId": "erechnung-inbox"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.COCKPIT_API_URL}}/process",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-API-Key", "value": "={{$env.COCKPIT_API_KEY}}" }
+          ]
+        },
+        "sendBinaryData": true,
+        "binaryPropertyName": "data",
+        "options": {
+          "response": { "response": { "fullResponse": false } },
+          "timeout": 60000
+        }
+      },
+      "id": "post-process",
+      "name": "POST /process",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "amount": 5,
+        "unit": "seconds"
+      },
+      "id": "wait",
+      "name": "Wait 5s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{$env.COCKPIT_API_URL}}/jobs/{{$json.job_id}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "X-API-Key", "value": "={{$env.COCKPIT_API_KEY}}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "get-job",
+      "name": "GET /jobs/:id",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [920, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "version": 2, "leftValue": "", "caseSensitive": true, "typeValidation": "strict" },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "still-running",
+              "leftValue": "={{$json.status}}",
+              "rightValue": "running",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ]
+        }
+      },
+      "id": "still-running",
+      "name": "Still running?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1160, 300]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "version": 2, "caseSensitive": true, "typeValidation": "strict" },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.status}}",
+                    "rightValue": "completed",
+                    "operator": { "type": "string", "operation": "equals" }
+                  },
+                  {
+                    "leftValue": "={{$json.pipeline_result_json.requires_human_review}}",
+                    "rightValue": false,
+                    "operator": { "type": "boolean", "operation": "equals" }
+                  }
+                ]
+              },
+              "outputKey": "ok"
+            },
+            {
+              "conditions": {
+                "options": { "version": 2, "caseSensitive": true, "typeValidation": "strict" },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.pipeline_result_json.requires_human_review}}",
+                    "rightValue": true,
+                    "operator": { "type": "boolean", "operation": "equals" }
+                  }
+                ]
+              },
+              "outputKey": "review"
+            },
+            {
+              "conditions": {
+                "options": { "version": 2, "caseSensitive": true, "typeValidation": "strict" },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{$json.status}}",
+                    "rightValue": "failed",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ]
+              },
+              "outputKey": "failed"
+            }
+          ]
+        }
+      },
+      "id": "switch-status",
+      "name": "Route by status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [1400, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.SLACK_WEBHOOK_OK || 'https://hooks.example.com/ok'}}",
+        "jsonParameters": true,
+        "bodyParametersJson": "={ \"text\": \":white_check_mark: Rechnung verbucht: \" + $json.pipeline_result_json.invoice_data.rechnungsnummer + \" — Lieferant: \" + $json.pipeline_result_json.invoice_data.lieferant.adresse.name + \" — Brutto \" + $json.pipeline_result_json.invoice_data.summe_brutto + \" \" + $json.pipeline_result_json.invoice_data.waehrung + \" — Voucher: \" + ($json.pipeline_result_json.lexware_voucher_url || 'dry-run') }",
+        "options": {}
+      },
+      "id": "slack-ok",
+      "name": "Slack (success)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1640, 180]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.SLACK_WEBHOOK_REVIEW || 'https://hooks.example.com/review'}}",
+        "jsonParameters": true,
+        "bodyParametersJson": "={ \"text\": \":mag: Manuelle Prüfung nötig: \" + $json.file_name + \" — Confidence \" + $json.pipeline_result_json.invoice_data.extraction_confidence + \" — Dashboard: \" + $env.COCKPIT_API_URL + \"/jobs/\" + $json.id + \"/view\" }",
+        "options": {}
+      },
+      "id": "slack-review",
+      "name": "Slack (review)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1640, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.SLACK_WEBHOOK_FAIL || 'https://hooks.example.com/fail'}}",
+        "jsonParameters": true,
+        "bodyParametersJson": "={ \"text\": \":x: Pipeline fehlgeschlagen: \" + $json.file_name + \" — \" + ($json.error || 'unknown') + \" — Dashboard: \" + $env.COCKPIT_API_URL + \"/jobs/\" + $json.id + \"/view\" }",
+        "options": {}
+      },
+      "id": "slack-fail",
+      "name": "Slack (failure)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1640, 420]
+    }
+  ],
+  "connections": {
+    "Webhook (incoming invoice)": {
+      "main": [[{ "node": "POST /process", "type": "main", "index": 0 }]]
+    },
+    "POST /process": {
+      "main": [[{ "node": "Wait 5s", "type": "main", "index": 0 }]]
+    },
+    "Wait 5s": {
+      "main": [[{ "node": "GET /jobs/:id", "type": "main", "index": 0 }]]
+    },
+    "GET /jobs/:id": {
+      "main": [[{ "node": "Still running?", "type": "main", "index": 0 }]]
+    },
+    "Still running?": {
+      "main": [
+        [{ "node": "Wait 5s", "type": "main", "index": 0 }],
+        [{ "node": "Route by status", "type": "main", "index": 0 }]
+      ]
+    },
+    "Route by status": {
+      "main": [
+        [{ "node": "Slack (success)", "type": "main", "index": 0 }],
+        [{ "node": "Slack (review)", "type": "main", "index": 0 }],
+        [{ "node": "Slack (failure)", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["erechnung", "demo"]
+}

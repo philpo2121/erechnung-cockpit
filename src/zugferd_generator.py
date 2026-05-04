@@ -167,17 +167,13 @@ def build_cii_xml(invoice: InvoiceData) -> bytes:
     # PostalTradeAddress is mandatory in EN 16931 BASIC profile.
     buyer_addr = etree.SubElement(buyer, _q("ram", "PostalTradeAddress"))
     if invoice.empfaenger.adresse.plz:
-        etree.SubElement(buyer_addr, _q("ram", "PostcodeCode")).text = (
-            invoice.empfaenger.adresse.plz
-        )
+        etree.SubElement(
+            buyer_addr, _q("ram", "PostcodeCode")
+        ).text = invoice.empfaenger.adresse.plz
     if invoice.empfaenger.adresse.strasse:
-        etree.SubElement(buyer_addr, _q("ram", "LineOne")).text = (
-            invoice.empfaenger.adresse.strasse
-        )
+        etree.SubElement(buyer_addr, _q("ram", "LineOne")).text = invoice.empfaenger.adresse.strasse
     if invoice.empfaenger.adresse.ort:
-        etree.SubElement(buyer_addr, _q("ram", "CityName")).text = (
-            invoice.empfaenger.adresse.ort
-        )
+        etree.SubElement(buyer_addr, _q("ram", "CityName")).text = invoice.empfaenger.adresse.ort
     etree.SubElement(buyer_addr, _q("ram", "CountryID")).text = (
         invoice.empfaenger.adresse.land_iso or "DE"
     )

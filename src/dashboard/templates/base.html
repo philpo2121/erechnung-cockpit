@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de" class="h-full bg-slate-50">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}E-Rechnungs-Cockpit{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            },
+          },
+        },
+      };
+    </script>
+    <link rel="preconnect" href="https://rsms.me/" />
+    <link rel="stylesheet" href="https://rsms.me/inter/inter.css" />
+    <style>
+      :root { font-feature-settings: 'cv11', 'ss01'; }
+      body { font-family: 'Inter', system-ui, sans-serif; }
+    </style>
+  </head>
+  <body class="h-full text-slate-900 antialiased">
+    <header class="border-b border-slate-200 bg-white">
+      <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
+        <a href="/" class="flex items-center gap-3">
+          <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 font-bold text-white">
+            G
+          </span>
+          <div class="leading-tight">
+            <div class="text-base font-semibold tracking-tight text-slate-900">Gamma Automations</div>
+            <div class="text-xs text-slate-500">E-Rechnungs-Cockpit</div>
+          </div>
+        </a>
+        <nav class="flex items-center gap-6 text-sm">
+          <a href="/" class="text-slate-600 hover:text-slate-900">Dashboard</a>
+          <a href="/health" class="text-slate-600 hover:text-slate-900">Health</a>
+          <span id="api-pulse" class="hidden h-2 w-2 rounded-full bg-emerald-500 sm:inline-block"></span>
+        </nav>
+      </div>
+    </header>
+    <main class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="mx-auto max-w-7xl px-4 pb-10 text-center text-xs text-slate-400 sm:px-6 lg:px-8">
+      &copy; Gamma Automations &middot; e-invoice cockpit demo
+    </footer>
+  </body>
+</html>

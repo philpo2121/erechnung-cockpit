@@ -4,7 +4,9 @@ Eingangsverarbeitung für elektronische Rechnungen (XRechnung / ZUGFeRD / PDF / 
 Erkennt das Format, extrahiert strukturierte Daten, validiert mit dem
 KoSIT-Validator gegen EN 16931 und prüft Plausibilität (Summen, IBAN, USt-ID).
 
-Aktueller Stand: **Schritt 4 von 5 — Komplette Pipeline (Lexware-Push, Archiv, ZUGFeRD-Generator)**.
+Aktueller Stand: **Schritt 5 — Demo-tauglich**: FastAPI-Service + Inbox-Watcher + SQLite-Job-Store mit Idempotenz + Web-Dashboard + n8n-Workflow.
+
+Siehe [`DEMO-CHECKLISTE.md`](DEMO-CHECKLISTE.md) für die 3-Terminal-Demo.
 
 ## Setup
 
@@ -228,4 +230,4 @@ erechnung-cockpit/
 - [x] Schritt 2 — XML-Extraktion + KoSIT-Validierung + Plausibility
 - [x] Schritt 3 — Vision-Extraktion (PDF-Scan / Foto via Claude Sonnet 4.6) + Cost-Tracking + Confidence-Threshold
 - [x] Schritt 4 — FastAPI-Service + Pipeline-Orchestrator + Lexware-Office-Push + n8n-Routing-Schema
-- [ ] Schritt 5 — Persistenz (DB / Inbox-Watcher) + Dashboard
+- [x] Schritt 5 — Inbox-Watcher + SQLite-Persistenz mit Idempotenz + Web-Dashboard (Tailwind via CDN) + n8n-Workflow

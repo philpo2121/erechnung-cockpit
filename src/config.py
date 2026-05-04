@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     api_host: str = "127.0.0.1"
     api_port: int = 8000
     api_auth_token: SecretStr = Field(default=SecretStr(""))
+    api_key: SecretStr = Field(default=SecretStr(""))
+    watcher_api_url: str = "http://127.0.0.1:8000"
+
+    lexware_dry_run: bool = True
 
     cost_log_path: Path = Path("logs/api_costs.jsonl")
 

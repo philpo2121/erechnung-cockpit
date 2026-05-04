@@ -294,6 +294,17 @@ class ProcessInvoicePipeline:
     def _run_upload_stage(
         self, invoice: InvoiceData, original_file: Path
     ) -> tuple[StageResult, LexwareUploadResult | None]:
+        if self._settings.lexware_dry_run:
+            return (
+                StageResult(
+                    stage="upload",
+                    success=True,
+                    duration_ms=0,
+                    output_summary="dry-run (LEXWARE_DRY_RUN=true)",
+                ),
+                None,
+            )
+
         def action() -> LexwareUploadResult:
             if self._lexware is None:
                 self._lexware = LexwareClient(self._settings)
