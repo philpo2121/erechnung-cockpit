@@ -129,14 +129,14 @@
         return;
       }
       tbody.innerHTML = jobs.map(j => `
-        <tr class="hover:bg-slate-50">
+        <tr class="cursor-pointer transition-colors hover:bg-indigo-50/40" onclick="location.href='/jobs/${j.id}/view'">
           <td class="px-4 py-3 font-medium text-slate-900 truncate max-w-[12rem] sm:max-w-[18rem]">${j.file_name}</td>
           <td class="px-4 py-3">${statusBadge(j.status)}</td>
           <td class="hidden px-4 py-3 text-slate-700 truncate max-w-[16rem] md:table-cell">${lieferant(j.pipeline_result_json)}</td>
           <td class="hidden px-4 py-3 text-slate-700 tabular-nums sm:table-cell">${brutto(j.pipeline_result_json)}</td>
           <td class="hidden px-4 py-3 text-slate-500 lg:table-cell">${fmtTime(j.created_at)}</td>
           <td class="px-4 py-3 text-right">
-            <a href="/jobs/${j.id}/view" class="text-indigo-600 hover:text-indigo-700 text-xs font-medium">Details →</a>
+            <a href="/jobs/${j.id}/view" onclick="event.stopPropagation()" class="text-indigo-600 hover:text-indigo-700 text-xs font-medium">Details →</a>
           </td>
         </tr>
       `).join("");
