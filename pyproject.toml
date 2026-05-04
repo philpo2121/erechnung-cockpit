@@ -20,6 +20,10 @@ dependencies = [
     "structlog>=24.0",
     "rich>=13.0",
     "typer>=0.12",
+    "anthropic>=0.40.0",
+    "pypdfium2>=4.30",
+    "Pillow>=10.4",
+    "tenacity>=8.5",
 ]
 
 [project.optional-dependencies]
@@ -82,6 +86,10 @@ plugins = ["pydantic.mypy"]
 module = "tests.*"
 disallow_untyped_defs = false
 ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = ["pypdfium2", "pypdfium2.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 minversion = "8.0"

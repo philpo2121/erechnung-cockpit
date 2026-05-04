@@ -40,6 +40,14 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_format: str = "console"
 
+    vision_model: str = "claude-sonnet-4-6"
+    vision_max_pages: int = 3
+    vision_image_long_edge_px: int = 1568
+    vision_timeout_seconds: int = 60
+    usd_eur_rate: float = 0.92
+
+    cost_log_path: Path = Path("logs/api_costs.jsonl")
+
     @field_validator(
         "inbox_dir",
         "validated_dir",

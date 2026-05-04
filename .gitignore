@@ -34,6 +34,7 @@ coverage.xml
 # Logs
 logs/*.log
 logs/*.json
+logs/*.jsonl
 
 # OS
 .DS_Store
