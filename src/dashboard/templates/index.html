@@ -20,7 +20,7 @@
   </div>
   <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
     <div class="text-xs font-medium uppercase tracking-wide text-slate-500">Fehler</div>
-    <div id="stat-failed" class="mt-2 text-3xl font-semibold text-rose-600">—</div>
+    <div id="stat-failed" class="mt-2 text-3xl font-semibold text-slate-400">—</div>
   </div>
   <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
     <div class="text-xs font-medium uppercase tracking-wide text-slate-500">API-Kosten heute</div>
@@ -98,9 +98,18 @@
       document.getElementById("stat-total").textContent = stats.total ?? 0;
       document.getElementById("stat-success").textContent =
         ((stats.success_rate ?? 0) * 100).toFixed(0) + "%";
-      document.getElementById("stat-failed").textContent = stats.failed ?? 0;
-      document.getElementById("stat-cost").textContent =
-        "$" + (stats.api_cost_usd_today ?? "0.00");
+
+      const failedEl = document.getElementById("stat-failed");
+      const failedCount = stats.failed ?? 0;
+      failedEl.textContent = failedCount;
+      failedEl.classList.toggle("text-rose-600", failedCount > 0);
+      failedEl.classList.toggle("text-slate-400", failedCount === 0);
+
+      const eur = parseFloat(stats.api_cost_eur_today ?? "0");
+      const usd = parseFloat(stats.api_cost_usd_today ?? "0");
+      const costEl = document.getElementById("stat-cost");
+      costEl.textContent = "€" + eur.toFixed(2);
+      costEl.title = "≈ $" + usd.toFixed(2);
       document.getElementById("last-update").textContent =
         "Letztes Update " + new Date().toLocaleTimeString("de-DE");
       document.getElementById("api-pulse").classList.remove("hidden");
