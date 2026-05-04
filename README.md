@@ -1,10 +1,10 @@
 # E-Rechnungs-Cockpit
 
 Eingangsverarbeitung für elektronische Rechnungen (XRechnung / ZUGFeRD / PDF / Bild).
-Erkennt das Format einer eingehenden Datei, validiert sie später gegen den
-KoSIT-Validator und übergibt strukturierte Daten an n8n / Lexware Office.
+Erkennt das Format, extrahiert strukturierte Daten, validiert mit dem
+KoSIT-Validator gegen EN 16931 und prüft Plausibilität (Summen, IBAN, USt-ID).
 
-Aktueller Stand: **Schritt 1 von 5 — Format-Erkennung**.
+Aktueller Stand: **Schritt 2 von 5 — XML-Extraktion + KoSIT-Validierung**.
 
 ## Setup
 
@@ -17,7 +17,16 @@ cp .env.example .env
 $EDITOR .env
 ```
 
-Voraussetzung: Python 3.11+, `libmagic` installiert (Ubuntu: `sudo apt install libmagic1`).
+Voraussetzungen:
+
+- Python 3.11+
+- `libmagic` installiert (Ubuntu: `sudo apt install libmagic1`)
+- **Java 11+** (für KoSIT-Validator-Subprocess)
+- KoSIT-Validator-Setup unter `KOSIT_RESOURCES_DIR`:
+  - `validator-1.6.2-standalone.jar` (Download:
+    [github.com/itplr-kosit/validator/releases](https://github.com/itplr-kosit/validator/releases))
+  - `scenarios.xml` aus dem
+    `validator-configuration-xrechnung-*.zip` Release entpacken
 
 ## Tests
 
@@ -30,18 +39,37 @@ Tests, die echte Sample-Files brauchen (KoSIT-Testsuite, ZUGFeRD-PDF), werden mi
 
 ## CLI
 
+### Format erkennen
+
 ```bash
-# rich table (default)
-python scripts/detect.py /path/to/invoice.xml
-
-# JSON only
-python scripts/detect.py /path/to/invoice.pdf --json
-
-# via Make
-make detect FILE=/home/philip/erechnung-demo/test-data/foo.pdf
+python scripts/detect.py /path/to/invoice.xml          # rich table
+python scripts/detect.py /path/to/invoice.pdf --json   # JSON
+make detect FILE=/path/to/invoice.pdf
 ```
 
-Exit-Code: `0` für jedes erkannte Format, `1` für `unknown`.
+### Extrahieren / validieren / Pipeline
+
+```bash
+# strukturierte Daten extrahieren
+python scripts/process_xml.py extract /path/to/invoice.xml
+python scripts/process_xml.py extract /path/to/invoice.xml --json
+
+# nur KoSIT-Validierung
+python scripts/process_xml.py validate /path/to/invoice.xml
+
+# komplette Pipeline: detect → extract → validate → plausibility
+python scripts/process_xml.py pipeline /path/to/invoice.xml
+python scripts/process_xml.py pipeline /path/to/zugferd.pdf --json
+```
+
+Exit-Codes:
+
+| Code | Bedeutung                                                    |
+|------|--------------------------------------------------------------|
+| 0    | Pipeline grün (KoSIT valid + Plausibility plausibel)         |
+| 1    | KoSIT invalid oder Plausibility-Fehler                       |
+| 2    | Extraction fehlgeschlagen (fehlendes BT-Feld, kaputtes XML)  |
+| 3    | KoSIT-Setup fehlt (JAR / scenarios.xml / Java)               |
 
 ## Lint
 
@@ -56,14 +84,21 @@ make format         # ruff format + auto-fix
 erechnung-cockpit/
 ├── src/
 │   ├── config.py            # pydantic-settings, .env loader
-│   ├── models.py            # InvoiceFormat / DetectionResult / DetectionDetails
+│   ├── models.py            # Detection / Invoice / Validation models
 │   ├── format_detector.py   # detect_format(path) → DetectionResult
+│   ├── xml_extractor.py     # UBL/CII → InvoiceData (BT-Code-Mapping)
+│   ├── validator.py         # KositValidator (Java-Subprocess + Report-Parsing)
+│   ├── plausibility.py      # Summen/IBAN/USt-ID/Datums-Checks
 │   └── logging_setup.py     # structlog config
 ├── tests/
 │   ├── conftest.py
-│   └── test_format_detector.py
+│   ├── test_format_detector.py
+│   ├── test_xml_extractor.py
+│   ├── test_validator.py
+│   └── test_plausibility.py
 ├── scripts/
-│   └── detect.py            # typer CLI
+│   ├── detect.py
+│   └── process_xml.py
 ├── logs/
 ├── .env.example
 ├── pyproject.toml
@@ -74,7 +109,7 @@ erechnung-cockpit/
 ## Roadmap
 
 - [x] Schritt 1 — Format-Erkennung (XRechnung / ZUGFeRD / PDF / Image)
-- [ ] Schritt 2 — KoSIT-Validierung (Java-Subprocess)
-- [ ] Schritt 3 — XML-Parser → kanonisches Datenmodell
+- [x] Schritt 2 — XML-Extraktion + KoSIT-Validierung + Plausibility
+- [ ] Schritt 3 — Vision-Fallback für PDF-only / Image (Claude API)
 - [ ] Schritt 4 — FastAPI-Endpoint + n8n-Anbindung
 - [ ] Schritt 5 — Lexware-Office-Upload
