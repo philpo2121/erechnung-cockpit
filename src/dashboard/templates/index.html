@@ -64,11 +64,11 @@
 
 <script>
   const STATUS_BADGE = {
-    pending:   "bg-yellow-100 text-yellow-800",
-    running:   "bg-sky-100 text-sky-800",
-    completed: "bg-emerald-100 text-emerald-800",
-    failed:    "bg-rose-100 text-rose-800",
-    duplicate: "bg-slate-100 text-slate-700",
+    pending:   "bg-yellow-50 text-yellow-800 ring-yellow-600/20",
+    running:   "bg-sky-50 text-sky-800 ring-sky-600/20",
+    completed: "bg-emerald-50 text-emerald-800 ring-emerald-600/20",
+    failed:    "bg-rose-50 text-rose-800 ring-rose-600/20",
+    duplicate: "bg-slate-50 text-slate-700 ring-slate-500/20",
   };
 
   function fmtTime(iso) {
@@ -80,8 +80,8 @@
   }
 
   function statusBadge(s) {
-    const cls = STATUS_BADGE[s] || "bg-slate-100 text-slate-700";
-    return `<span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${cls}">${s}</span>`;
+    const cls = STATUS_BADGE[s] || "bg-slate-50 text-slate-700 ring-slate-500/20";
+    return `<span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${cls}">${s}</span>`;
   }
 
   function brutto(p) {
