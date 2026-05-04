@@ -12,19 +12,19 @@
 <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
   <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
     <div class="text-xs font-medium uppercase tracking-wide text-slate-500">Heute verarbeitet</div>
-    <div id="stat-total" class="mt-2 text-3xl font-semibold text-slate-900">—</div>
+    <div id="stat-total" class="mt-2 text-3xl font-semibold text-slate-900"><span class="inline-block h-7 w-16 animate-pulse rounded bg-slate-200 align-middle"></span></div>
   </div>
   <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
     <div class="text-xs font-medium uppercase tracking-wide text-slate-500">Erfolgsrate</div>
-    <div id="stat-success" class="mt-2 text-3xl font-semibold text-slate-900">—</div>
+    <div id="stat-success" class="mt-2 text-3xl font-semibold text-slate-900"><span class="inline-block h-7 w-16 animate-pulse rounded bg-slate-200 align-middle"></span></div>
   </div>
   <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
     <div class="text-xs font-medium uppercase tracking-wide text-slate-500">Fehler</div>
-    <div id="stat-failed" class="mt-2 text-3xl font-semibold text-slate-400">—</div>
+    <div id="stat-failed" class="mt-2 text-3xl font-semibold text-slate-400"><span class="inline-block h-7 w-16 animate-pulse rounded bg-slate-200 align-middle"></span></div>
   </div>
   <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
     <div class="text-xs font-medium uppercase tracking-wide text-slate-500">API-Kosten heute</div>
-    <div id="stat-cost" class="mt-2 text-3xl font-semibold text-slate-900">—</div>
+    <div id="stat-cost" class="mt-2 text-3xl font-semibold text-slate-900"><span class="inline-block h-7 w-16 animate-pulse rounded bg-slate-200 align-middle"></span></div>
   </div>
 </section>
 
@@ -47,7 +47,16 @@
         </tr>
       </thead>
       <tbody id="jobs-tbody" class="divide-y divide-slate-100 bg-white text-sm">
-        <tr><td colspan="6" class="px-4 py-12 text-center text-slate-400">Lade Jobs…</td></tr>
+        {% for _ in range(4) %}
+        <tr class="animate-pulse">
+          <td class="px-4 py-3.5"><div class="h-3.5 w-40 rounded bg-slate-200"></div></td>
+          <td class="px-4 py-3.5"><div class="h-5 w-20 rounded-full bg-slate-200"></div></td>
+          <td class="hidden px-4 py-3.5 md:table-cell"><div class="h-3.5 w-32 rounded bg-slate-200"></div></td>
+          <td class="hidden px-4 py-3.5 sm:table-cell"><div class="h-3.5 w-16 rounded bg-slate-200"></div></td>
+          <td class="hidden px-4 py-3.5 lg:table-cell"><div class="h-3.5 w-20 rounded bg-slate-200"></div></td>
+          <td class="px-4 py-3.5 text-right"><div class="ml-auto h-3.5 w-12 rounded bg-slate-200"></div></td>
+        </tr>
+        {% endfor %}
       </tbody>
     </table>
   </div>
