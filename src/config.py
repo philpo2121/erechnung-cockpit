@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     vision_timeout_seconds: int = 60
     usd_eur_rate: float = 0.92
 
+    confidence_review_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
+
     cost_log_path: Path = Path("logs/api_costs.jsonl")
 
     @field_validator(
