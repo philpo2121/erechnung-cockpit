@@ -28,6 +28,8 @@ dependencies = [
     "uvicorn[standard]>=0.30",
     "httpx>=0.27",
     "python-multipart>=0.0.9",
+    "factur-x>=3.4",
+    "drafthorse>=2.4",
 ]
 
 [project.optional-dependencies]
@@ -93,7 +95,7 @@ disallow_untyped_defs = false
 ignore_errors = true
 
 [[tool.mypy.overrides]]
-module = ["pypdfium2", "pypdfium2.*"]
+module = ["pypdfium2", "pypdfium2.*", "facturx", "facturx.*", "drafthorse", "drafthorse.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

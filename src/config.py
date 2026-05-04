@@ -48,8 +48,9 @@ class Settings(BaseSettings):
 
     confidence_review_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
 
-    lexware_api_base_url: str = "https://api.lexoffice.io/v1"
+    lexware_api_base_url: str = "https://api.lexware.io/v1"
     lexware_timeout_seconds: int = 30
+    lexware_rate_limit_per_sec: float = 2.0
 
     api_host: str = "127.0.0.1"
     api_port: int = 8000

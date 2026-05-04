@@ -4,7 +4,7 @@ Eingangsverarbeitung für elektronische Rechnungen (XRechnung / ZUGFeRD / PDF / 
 Erkennt das Format, extrahiert strukturierte Daten, validiert mit dem
 KoSIT-Validator gegen EN 16931 und prüft Plausibilität (Summen, IBAN, USt-ID).
 
-Aktueller Stand: **Schritt 4 von 5 — FastAPI-Service + Lexware-Office-Anbindung + Pipeline-Orchestrator**.
+Aktueller Stand: **Schritt 4 von 5 — Komplette Pipeline (Lexware-Push, Archiv, ZUGFeRD-Generator)**.
 
 ## Setup
 
@@ -122,6 +122,61 @@ brauchen `Authorization: Bearer <token>`.
    - `review` → E-Mail/Slack an Buchhaltung mit `requires_human_review=true`
    - `validation_failed` → Alert + Archiv-Pfad mit Issues
    - `extraction_failed` → manuelle Sichtung + ggf. Re-Run mit `force_vision`
+
+## Run-Pipeline-CLI
+
+```bash
+python scripts/run_pipeline.py /path/to/file.pdf                 # full pipeline
+python scripts/run_pipeline.py /path/to/file.pdf --no-upload --no-archive
+python scripts/run_pipeline.py /path/to/file.pdf --generate-zugferd /tmp/zf.pdf
+python scripts/run_pipeline.py /path/to/file.pdf --json          # raw PipelineResult JSON
+```
+
+Live-Tabelle zeigt Stage-für-Stage Status. Am Ende: Pipeline-ID, Dauer,
+Review-Flag, Lexware-Permalink, Archive-Pfad, API-Tageskosten.
+
+## Archive-Layout
+
+```
+ARCHIVE_DIR/
+└── YYYY/
+    └── MM/
+        └── {pipeline_id}/
+            ├── original-file.pdf
+            ├── invoice_data.json
+            ├── validation_result.json   # nur bei XRechnung XML
+            ├── plausibility_result.json
+            ├── manifest.json            # sha256 + Metadaten
+            └── pipeline_result.json
+```
+
+Schreibvorgang ist atomar (tmp-dir → rename), so dass Crashes keine
+halben Datensätze hinterlassen.
+
+## ZUGFeRD-Generator
+
+Aus `InvoiceData` + Original-PDF wird ein PDF/A-3 mit eingebettetem
+`factur-x.xml` (BASIC-Profil) erzeugt:
+
+```bash
+python scripts/run_pipeline.py /path/to/scan.pdf \
+  --generate-zugferd /tmp/scan-zugferd.pdf
+```
+
+Verwendung im Code:
+
+```python
+from src.zugferd_generator import generate_zugferd_from_pdf
+generate_zugferd_from_pdf(pdf_in, invoice_data, pdf_out)
+```
+
+## Integration-Test (echter Lexware-Sandbox-Hit)
+
+```bash
+python scripts/integration_test.py
+```
+
+Skipped automatisch wenn `LEXWARE_API_TOKEN` leer.
 
 ## Pipeline-Status
 
