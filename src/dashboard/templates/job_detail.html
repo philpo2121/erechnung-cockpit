@@ -51,7 +51,13 @@
         <div class="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
           <div class="flex items-center justify-between gap-2">
             <span class="font-medium text-slate-900">{{ s.stage }}</span>
-            <span class="text-xs text-slate-400 tabular-nums">{{ s.duration_ms }} ms</span>
+            <span class="text-xs text-slate-400 tabular-nums">
+              {%- if s.duration_ms >= 1000 -%}
+                {{ '%.2f'|format(s.duration_ms / 1000) }} s
+              {%- else -%}
+                {{ s.duration_ms }} ms
+              {%- endif -%}
+            </span>
           </div>
           <div class="mt-1 text-xs text-slate-500">
             {% if s.success %}{{ s.output_summary or '' }}{% else %}<span class="text-rose-600">{{ s.error }}</span>{% endif %}
