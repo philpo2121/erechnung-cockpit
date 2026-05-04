@@ -4,7 +4,7 @@ Eingangsverarbeitung für elektronische Rechnungen (XRechnung / ZUGFeRD / PDF / 
 Erkennt das Format, extrahiert strukturierte Daten, validiert mit dem
 KoSIT-Validator gegen EN 16931 und prüft Plausibilität (Summen, IBAN, USt-ID).
 
-Aktueller Stand: **Schritt 3 von 5 — Vision-Extraktion (Claude Sonnet 4.6) + Cost-Tracking**.
+Aktueller Stand: **Schritt 4 von 5 — FastAPI-Service + Lexware-Office-Anbindung + Pipeline-Orchestrator**.
 
 ## Setup
 
@@ -91,6 +91,47 @@ Exit-Codes:
 | 2    | Extraction fehlgeschlagen (fehlendes BT-Feld, kaputtes XML)  |
 | 3    | KoSIT-Setup fehlt (JAR / scenarios.xml / Java)               |
 
+## HTTP-API (FastAPI)
+
+```bash
+python scripts/serve.py                    # 127.0.0.1:8000
+python scripts/serve.py --port 9000 --reload
+
+# oder direkt mit uvicorn
+./venv/bin/uvicorn src.api:app --host 0.0.0.0 --port 8000
+```
+
+| Endpoint | Method | Body | Zweck |
+|---|---|---|---|
+| `/healthz` | GET | — | Liveness |
+| `/detect` | POST | multipart `file` | Format-Erkennung |
+| `/extract` | POST | multipart `file` (+ `?force_vision`) | InvoiceData |
+| `/pipeline` | POST | multipart `file` | Detect → Extract → Validate → Plausibility → PipelineResult |
+| `/lexware/push` | POST | JSON InvoiceData | Lexware-Office-Voucher anlegen |
+| `/lexware/push-from-pipeline` | POST | multipart `file` | Pipeline laufen lassen, **nur bei status="ok"** an Lexware pushen |
+
+Auth: optional via `API_AUTH_TOKEN`. Wenn gesetzt, alle Endpoints außer `/healthz`
+brauchen `Authorization: Bearer <token>`.
+
+### n8n-Workflow
+
+1. n8n-Webhook empfängt eingehende E-Mail mit PDF/XML-Anhang
+2. **HTTP-Request-Node** → `POST /pipeline` (multipart upload)
+3. **Switch-Node** auf `pipeline_status`:
+   - `ok` → `POST /lexware/push` mit `invoice` aus Body
+   - `review` → E-Mail/Slack an Buchhaltung mit `requires_human_review=true`
+   - `validation_failed` → Alert + Archiv-Pfad mit Issues
+   - `extraction_failed` → manuelle Sichtung + ggf. Re-Run mit `force_vision`
+
+## Pipeline-Status
+
+| Status | Bedeutung |
+|---|---|
+| `ok` | KoSIT valid (oder XML nicht vorhanden), Plausibility OK, Confidence ≥ Threshold |
+| `review` | Extraktion + Plausibility OK, aber Vision-Confidence < Threshold |
+| `validation_failed` | KoSIT-Reject ODER Plausibility-Fehler |
+| `extraction_failed` | Format unbekannt, Datei kaputt, oder BT-Feld fehlt |
+
 ## Lint
 
 ```bash
@@ -130,6 +171,6 @@ erechnung-cockpit/
 
 - [x] Schritt 1 — Format-Erkennung (XRechnung / ZUGFeRD / PDF / Image)
 - [x] Schritt 2 — XML-Extraktion + KoSIT-Validierung + Plausibility
-- [x] Schritt 3 — Vision-Extraktion (PDF-Scan / Foto via Claude Sonnet 4.6) + Cost-Tracking
-- [ ] Schritt 4 — FastAPI-Endpoint + n8n-Anbindung
-- [ ] Schritt 5 — Lexware-Office-Upload
+- [x] Schritt 3 — Vision-Extraktion (PDF-Scan / Foto via Claude Sonnet 4.6) + Cost-Tracking + Confidence-Threshold
+- [x] Schritt 4 — FastAPI-Service + Pipeline-Orchestrator + Lexware-Office-Push + n8n-Routing-Schema
+- [ ] Schritt 5 — Persistenz (DB / Inbox-Watcher) + Dashboard

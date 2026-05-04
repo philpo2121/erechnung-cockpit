@@ -24,6 +24,10 @@ dependencies = [
     "pypdfium2>=4.30",
     "Pillow>=10.4",
     "tenacity>=8.5",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "httpx>=0.27",
+    "python-multipart>=0.0.9",
 ]
 
 [project.optional-dependencies]
@@ -62,6 +66,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["S101", "B011"]
+"src/api.py" = ["B008", "SIM115"]
 
 [tool.ruff.format]
 quote-style = "double"

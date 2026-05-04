@@ -48,6 +48,13 @@ class Settings(BaseSettings):
 
     confidence_review_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
 
+    lexware_api_base_url: str = "https://api.lexoffice.io/v1"
+    lexware_timeout_seconds: int = 30
+
+    api_host: str = "127.0.0.1"
+    api_port: int = 8000
+    api_auth_token: SecretStr = Field(default=SecretStr(""))
+
     cost_log_path: Path = Path("logs/api_costs.jsonl")
 
     @field_validator(
