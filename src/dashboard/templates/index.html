@@ -426,6 +426,23 @@
       } else if (payload.type === "job_failed" && payload.job) {
         applyJob(payload.job, { announce: true });
         refreshStats();
+      } else if (payload.type === "jobs_deleted" && Array.isArray(payload.job_ids)) {
+        payload.job_ids.forEach((jid) => {
+          jobsById.delete(jid);
+          lastSeenStatus.delete(jid);
+        });
+        if (typeof window.__cockpitOnJobsDeleted === "function") {
+          window.__cockpitOnJobsDeleted(payload.job_ids);
+        }
+        renderJobs();
+        refreshStats();
+      } else if (payload.type === "system_reset") {
+        jobsById.clear();
+        lastSeenStatus.clear();
+        renderJobs();
+        refreshStats();
+      } else if (payload.type === "settings_updated") {
+        // No-op here; settings panel re-renders itself when next opened.
       }
     });
     ws.addEventListener("close", () => {

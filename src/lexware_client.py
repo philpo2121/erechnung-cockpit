@@ -183,9 +183,7 @@ class LexwareClient:
         else:
             via = "name"
             matches = [
-                c
-                for c in candidates
-                if _normalize_name(_company_field(c, "name")) == target_name
+                c for c in candidates if _normalize_name(_company_field(c, "name")) == target_name
             ]
 
         logger.debug(
@@ -285,9 +283,7 @@ class LexwareClient:
         if not name or not name.strip():
             return []
         try:
-            response = self._request(
-                "GET", "/contacts", params={"name": name.strip(), "size": 100}
-            )
+            response = self._request("GET", "/contacts", params={"name": name.strip(), "size": 100})
         except LexwareError as exc:
             logger.debug("lexware_contact_search_failed", error=str(exc))
             return []

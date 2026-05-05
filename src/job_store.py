@@ -191,6 +191,70 @@ class JobStore:
                 rows = await cursor.fetchall()
         return [_row_to_job(r) for r in rows]
 
+    async def delete(self, job_id: str) -> bool:
+        """Delete a single job. Returns True if a row was removed."""
+        async with aiosqlite.connect(self._db_path) as db:
+            cur = await db.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
+            await db.commit()
+            return cur.rowcount > 0
+
+    async def delete_recent(self, n: int) -> list[str]:
+        """Delete the *n* most recently created jobs. Returns deleted ids."""
+        async with aiosqlite.connect(self._db_path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                "SELECT id FROM jobs ORDER BY created_at DESC LIMIT ?", (n,)
+            ) as cursor:
+                rows = await cursor.fetchall()
+            ids = [r["id"] for r in rows]
+            if ids:
+                placeholders = ",".join("?" * len(ids))
+                await db.execute(f"DELETE FROM jobs WHERE id IN ({placeholders})", ids)
+                await db.commit()
+        return ids
+
+    async def delete_since(self, cutoff: datetime) -> list[str]:
+        """Delete jobs with ``created_at >= cutoff``. Returns deleted ids."""
+        async with aiosqlite.connect(self._db_path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                "SELECT id FROM jobs WHERE created_at >= ?", (cutoff.isoformat(),)
+            ) as cursor:
+                rows = await cursor.fetchall()
+            ids = [r["id"] for r in rows]
+            if ids:
+                await db.execute("DELETE FROM jobs WHERE created_at >= ?", (cutoff.isoformat(),))
+                await db.commit()
+        return ids
+
+    async def delete_all(self) -> int:
+        """Truncate the jobs table. Returns the number of rows deleted."""
+        async with aiosqlite.connect(self._db_path) as db:
+            cur = await db.execute("DELETE FROM jobs")
+            await db.commit()
+            return cur.rowcount
+
+    async def count(self) -> int:
+        """Return the total number of jobs in the table."""
+        async with (
+            aiosqlite.connect(self._db_path) as db,
+            db.execute("SELECT COUNT(*) FROM jobs") as cursor,
+        ):
+            row = await cursor.fetchone()
+        return int(row[0]) if row else 0
+
+    async def count_today(self) -> int:
+        """Return the number of jobs created since midnight UTC."""
+        cutoff = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        async with (
+            aiosqlite.connect(self._db_path) as db,
+            db.execute(
+                "SELECT COUNT(*) FROM jobs WHERE created_at >= ?", (cutoff.isoformat(),)
+            ) as cursor,
+        ):
+            row = await cursor.fetchone()
+        return int(row[0]) if row else 0
+
     async def stats_today(self) -> dict[str, Any]:
         """Return a today-only summary suitable for the dashboard tile."""
         cutoff = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)

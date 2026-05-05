@@ -55,6 +55,10 @@ class WebSocketManager:
             self._subscribers.discard(ws)
         logger.debug("ws_unsubscribe", count=len(self._subscribers))
 
+    def client_count(self) -> int:
+        """Best-effort snapshot of subscriber count (no async lock)."""
+        return len(self._subscribers)
+
     async def broadcast(self, payload: dict[str, Any]) -> None:
         async with self._lock:
             targets = list(self._subscribers)

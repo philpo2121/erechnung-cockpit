@@ -39,9 +39,393 @@
           <a href="/" class="text-slate-600 transition-colors hover:text-slate-900">Dashboard</a>
           <a href="/health" class="hidden text-slate-600 transition-colors hover:text-slate-900 sm:inline">Health</a>
           <span id="api-pulse" class="hidden h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.15)] sm:inline-block"></span>
+          <button id="settings-toggle" type="button" aria-label="Einstellungen"
+                  class="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" class="h-5 w-5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
+            </svg>
+          </button>
         </nav>
       </div>
     </header>
+
+    {# ─── Settings panel (slide-in from right) ───────────────────────── #}
+    <meta id="api-key-meta-global" name="x-api-key" content="{{ api_key | default('') }}">
+    <div id="settings-backdrop" aria-hidden="true"
+         class="pointer-events-none fixed inset-0 z-40 bg-slate-900/40 opacity-0 transition-opacity duration-200"></div>
+    <aside id="settings-panel" aria-label="Einstellungen"
+           class="fixed inset-y-0 right-0 z-50 flex w-full max-w-[380px] translate-x-full flex-col overflow-y-auto bg-white shadow-2xl transition-transform duration-[250ms] ease-out">
+      <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+        <div class="flex items-center gap-2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" class="h-5 w-5 text-slate-600">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
+          </svg>
+          <h2 class="text-base font-semibold text-slate-900">Einstellungen</h2>
+        </div>
+        <button id="settings-close" type="button" aria-label="Schließen"
+                class="text-slate-400 hover:text-slate-700">
+          <svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
+        </button>
+      </div>
+
+      {# A) Daten-Verwaltung #}
+      <section class="border-b border-slate-200 px-5 py-5">
+        <h3 class="text-sm font-semibold text-slate-900">Daten verwalten</h3>
+        <p class="mt-1 text-xs text-slate-500">Test-Jobs entfernen, System für neue Demos vorbereiten</p>
+        <div class="mt-4 flex flex-col gap-2.5">
+          <button data-action="delete-recent" type="button"
+                  class="group flex items-center justify-between rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-left text-sm text-slate-800 transition hover:bg-slate-50">
+            <span class="flex items-center gap-2.5">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" class="h-4 w-4 text-slate-500"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"/></svg>
+              <span>Letzte 10 Jobs löschen</span>
+            </span>
+            <svg viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5 text-slate-400 transition group-hover:translate-x-0.5"><path d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.168 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z"/></svg>
+          </button>
+          <button data-action="delete-today" type="button"
+                  class="group flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-left text-sm text-amber-900 transition hover:bg-amber-100">
+            <span class="flex items-center gap-2.5">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" class="h-4 w-4 text-amber-600"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"/></svg>
+              <span>Alle Jobs heute löschen <span id="settings-today-count" class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] text-amber-800">…</span></span>
+            </span>
+            <svg viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5 text-amber-500 transition group-hover:translate-x-0.5"><path d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.168 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z"/></svg>
+          </button>
+          <button data-action="reset" type="button"
+                  class="group flex items-center justify-between rounded-lg border border-rose-300 bg-rose-50 px-3 py-2.5 text-left text-sm font-medium text-rose-700 transition hover:bg-rose-100">
+            <span class="flex items-center gap-2.5">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" class="h-4 w-4 text-rose-500"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z"/></svg>
+              <span>Alle Demo-Daten zurücksetzen</span>
+            </span>
+            <svg viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5 text-rose-500 transition group-hover:translate-x-0.5"><path d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.168 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z"/></svg>
+          </button>
+        </div>
+      </section>
+
+      {# B) Pipeline-Einstellungen #}
+      <section class="border-b border-slate-200 px-5 py-5">
+        <h3 class="text-sm font-semibold text-slate-900">Pipeline-Verhalten</h3>
+
+        <div class="mt-4">
+          <div class="flex items-baseline justify-between">
+            <label for="settings-confidence" class="text-xs font-medium text-slate-700">Manuelle Prüfung ab</label>
+            <span id="settings-confidence-value" class="font-mono text-xs tabular-nums text-slate-900">–</span>
+          </div>
+          <input id="settings-confidence" type="range" min="0.5" max="0.95" step="0.05" value="0.7"
+                 class="mt-2 w-full accent-indigo-600">
+          <p class="mt-1.5 text-[11px] text-slate-500">Niedriger Wert = mehr Automatisierung, höher = mehr Sicherheit</p>
+        </div>
+
+        <div class="mt-5 flex items-start justify-between gap-3">
+          <div class="flex-1">
+            <div class="text-xs font-medium text-slate-700">Lexware-Übergabe</div>
+            <div class="mt-1 flex items-center gap-2">
+              <span id="settings-lexware-badge"
+                    class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset bg-slate-50 text-slate-600 ring-slate-300">
+                <span class="inline-block h-1.5 w-1.5 rounded-full bg-slate-400"></span>
+                <span id="settings-lexware-badge-text">…</span>
+              </span>
+            </div>
+          </div>
+          <button id="settings-lexware-toggle" type="button" role="switch" aria-checked="false"
+                  class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full bg-slate-200 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">
+            <span aria-hidden="true"
+                  class="pointer-events-none inline-block h-5 w-5 translate-x-0.5 translate-y-0.5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"></span>
+          </button>
+        </div>
+      </section>
+
+      {# C) System-Info #}
+      <section class="px-5 py-5">
+        <h3 class="text-sm font-semibold text-slate-900">System</h3>
+        <dl class="mt-3 grid grid-cols-1 gap-y-2 text-xs">
+          <div class="flex justify-between gap-2"><dt class="text-slate-500">Version</dt><dd id="info-version" class="font-mono text-slate-700">…</dd></div>
+          <div class="flex justify-between gap-2"><dt class="text-slate-500">Verarbeitete Jobs gesamt</dt><dd id="info-total-jobs" class="font-mono tabular-nums text-slate-700">…</dd></div>
+          <div class="flex justify-between gap-2"><dt class="text-slate-500">API-Kosten gesamt</dt><dd id="info-cost" class="font-mono tabular-nums text-slate-700">…</dd></div>
+          <div class="flex justify-between gap-2"><dt class="text-slate-500">Pipeline-Endpoint</dt><dd class="font-mono text-slate-700">/process</dd></div>
+          <div class="flex justify-between gap-2"><dt class="text-slate-500">WebSocket</dt><dd id="info-ws" class="font-mono text-slate-700">…</dd></div>
+          <div class="flex justify-between gap-2"><dt class="text-slate-500">Lexware-Modus</dt><dd id="info-lexware" class="font-mono text-slate-700">…</dd></div>
+        </dl>
+      </section>
+    </aside>
+
+    {# Confirmation modal #}
+    <div id="confirm-modal" aria-hidden="true"
+         class="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 opacity-0 transition-opacity duration-150">
+      <div class="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl">
+        <h3 id="confirm-title" class="text-base font-semibold text-slate-900">Bestätigen</h3>
+        <p id="confirm-body" class="mt-2 text-sm text-slate-600">…</p>
+        <div id="confirm-reset-input-wrap" class="mt-3 hidden">
+          <label for="confirm-reset-input" class="text-xs font-medium text-slate-700">Schreibe <span class="font-mono text-rose-700">RESET</span> zum Bestätigen</label>
+          <input id="confirm-reset-input" type="text" autocomplete="off"
+                 class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-rose-400 focus:ring-2 focus:ring-rose-200 focus:outline-none">
+        </div>
+        <div class="mt-5 flex justify-end gap-2">
+          <button id="confirm-cancel" type="button"
+                  class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Abbrechen</button>
+          <button id="confirm-ok" type="button" disabled
+                  class="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-40 hover:bg-slate-800">Bestätigen</button>
+        </div>
+      </div>
+    </div>
+
+    {# Toast stack — shared so settings and pages can use the same surface. #}
+    <div id="toast-stack-base" class="pointer-events-none fixed right-4 top-4 z-[70] flex w-full max-w-sm flex-col gap-2"></div>
+
+    <style>
+      #settings-panel.is-open { transform: translateX(0); }
+      #settings-backdrop.is-open { opacity: 1; pointer-events: auto; }
+      #confirm-modal.is-open { opacity: 1; pointer-events: auto; }
+      #settings-confidence::-webkit-slider-thumb { transition: transform 120ms ease; }
+      #settings-confidence:hover::-webkit-slider-thumb { transform: scale(1.1); }
+      .row-fade-out { animation: row-fade-out 200ms ease-in forwards; }
+      @keyframes row-fade-out {
+        to { opacity: 0; transform: translateX(8px); height: 0; padding: 0; margin: 0; border: 0; }
+      }
+    </style>
+
+    <script>
+      (function () {
+        const apiKey = document.getElementById("api-key-meta-global")?.content || "";
+        const authHeaders = apiKey ? { "X-API-Key": apiKey } : {};
+        const panel = document.getElementById("settings-panel");
+        const backdrop = document.getElementById("settings-backdrop");
+        const toggleBtn = document.getElementById("settings-toggle");
+        const closeBtn = document.getElementById("settings-close");
+        const modal = document.getElementById("confirm-modal");
+        const modalTitle = document.getElementById("confirm-title");
+        const modalBody = document.getElementById("confirm-body");
+        const modalOk = document.getElementById("confirm-ok");
+        const modalCancel = document.getElementById("confirm-cancel");
+        const resetWrap = document.getElementById("confirm-reset-input-wrap");
+        const resetInput = document.getElementById("confirm-reset-input");
+        const slider = document.getElementById("settings-confidence");
+        const sliderVal = document.getElementById("settings-confidence-value");
+        const lexBadge = document.getElementById("settings-lexware-badge");
+        const lexBadgeText = document.getElementById("settings-lexware-badge-text");
+        const lexToggle = document.getElementById("settings-lexware-toggle");
+        const lexKnob = lexToggle?.querySelector("span[aria-hidden='true']");
+
+        function openPanel() {
+          panel.classList.add("is-open");
+          backdrop.classList.add("is-open");
+          refreshAll();
+        }
+        function closePanel() {
+          panel.classList.remove("is-open");
+          backdrop.classList.remove("is-open");
+        }
+        toggleBtn?.addEventListener("click", openPanel);
+        closeBtn?.addEventListener("click", closePanel);
+        backdrop?.addEventListener("click", closePanel);
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") {
+            if (modal.classList.contains("is-open")) closeModal();
+            else if (panel.classList.contains("is-open")) closePanel();
+          }
+        });
+
+        // ─── Toast (lightweight reuse of index.html style) ───
+        function panelToast(type, title, message) {
+          const stack = document.getElementById("toast-stack") || document.getElementById("toast-stack-base");
+          const color = type === "success" ? "emerald" : type === "error" ? "rose" : type === "warning" ? "amber" : "indigo";
+          const el = document.createElement("div");
+          el.className = `toast pointer-events-auto rounded-xl border-l-4 border-l-${color}-500 bg-white p-4 shadow-lg ring-1 ring-slate-200`;
+          el.style.transform = "translateX(110%)";
+          el.style.opacity = "0";
+          el.style.transition = "transform 280ms cubic-bezier(0.16,1,0.3,1), opacity 200ms ease-out";
+          el.innerHTML = `
+            <div class="flex items-start gap-3">
+              <div class="min-w-0 flex-1">
+                <div class="text-sm font-semibold text-slate-900">${title}</div>
+                ${message ? `<div class="mt-0.5 text-xs text-slate-600">${message}</div>` : ""}
+              </div>
+            </div>`;
+          stack.prepend(el);
+          requestAnimationFrame(() => { el.style.transform = "translateX(0)"; el.style.opacity = "1"; });
+          setTimeout(() => {
+            el.style.transform = "translateX(110%)"; el.style.opacity = "0";
+            setTimeout(() => el.remove(), 220);
+          }, 3500);
+        }
+
+        // ─── Modal ───
+        let modalResolver = null;
+        function openModal({ title, body, requireReset = false, danger = false }) {
+          modalTitle.textContent = title;
+          modalBody.textContent = body;
+          modalOk.classList.toggle("bg-rose-600", !!danger);
+          modalOk.classList.toggle("hover:bg-rose-700", !!danger);
+          modalOk.classList.toggle("bg-slate-900", !danger);
+          modalOk.classList.toggle("hover:bg-slate-800", !danger);
+          if (requireReset) {
+            resetWrap.classList.remove("hidden");
+            resetInput.value = "";
+            modalOk.disabled = true;
+            setTimeout(() => resetInput.focus(), 100);
+          } else {
+            resetWrap.classList.add("hidden");
+            modalOk.disabled = false;
+          }
+          modal.classList.add("is-open");
+          modal.setAttribute("aria-hidden", "false");
+          return new Promise((resolve) => { modalResolver = resolve; });
+        }
+        function closeModal(result) {
+          modal.classList.remove("is-open");
+          modal.setAttribute("aria-hidden", "true");
+          if (modalResolver) { modalResolver(result === true); modalResolver = null; }
+        }
+        modalOk.addEventListener("click", () => closeModal(true));
+        modalCancel.addEventListener("click", () => closeModal(false));
+        resetInput.addEventListener("input", () => {
+          modalOk.disabled = resetInput.value !== "RESET";
+        });
+
+        // ─── Settings load + persist ───
+        async function loadSettings() {
+          try {
+            const r = await fetch("/settings");
+            if (!r.ok) return;
+            const s = await r.json();
+            const c = parseFloat(s.confidence_threshold ?? 0.7);
+            slider.value = c.toFixed(2);
+            sliderVal.textContent = `${c.toFixed(2)} — ${c <= 0.6 ? "automatisierungsstark" : c >= 0.85 ? "vorsichtig" : "Standard"}`;
+            applyLexwareBadge(!!s.lexware_dry_run);
+          } catch (_) {}
+        }
+        function applyLexwareBadge(dryRun) {
+          lexToggle.setAttribute("aria-checked", dryRun ? "false" : "true");
+          if (dryRun) {
+            lexBadge.className = "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset bg-amber-50 text-amber-700 ring-amber-200";
+            lexBadgeText.textContent = "Test-Modus (Dry-Run)";
+            lexToggle.classList.remove("bg-emerald-500"); lexToggle.classList.add("bg-slate-200");
+            if (lexKnob) { lexKnob.style.transform = "translate(2px, 2px)"; }
+          } else {
+            lexBadge.className = "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset bg-emerald-50 text-emerald-700 ring-emerald-200";
+            lexBadgeText.textContent = "Live-Modus";
+            lexToggle.classList.remove("bg-slate-200"); lexToggle.classList.add("bg-emerald-500");
+            if (lexKnob) { lexKnob.style.transform = "translate(22px, 2px)"; }
+          }
+        }
+        async function patchSettings(body) {
+          if (!apiKey) {
+            panelToast("error", "API-Key fehlt", "Settings können nicht geändert werden");
+            return;
+          }
+          const r = await fetch("/settings", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json", ...authHeaders },
+            body: JSON.stringify(body),
+          });
+          if (!r.ok) {
+            const e = await r.json().catch(() => ({}));
+            panelToast("error", "Speichern fehlgeschlagen", e.detail || `HTTP ${r.status}`);
+            return;
+          }
+          return await r.json();
+        }
+        let sliderTimer = null;
+        slider.addEventListener("input", () => {
+          const v = parseFloat(slider.value);
+          sliderVal.textContent = `${v.toFixed(2)} — ${v <= 0.6 ? "automatisierungsstark" : v >= 0.85 ? "vorsichtig" : "Standard"}`;
+          clearTimeout(sliderTimer);
+          sliderTimer = setTimeout(async () => {
+            const updated = await patchSettings({ confidence_threshold: v });
+            if (updated) panelToast("success", "Schwelle gespeichert", `Manuelle Prüfung ab ${updated.confidence_threshold.toFixed(2)}`);
+          }, 350);
+        });
+        lexToggle.addEventListener("click", async () => {
+          const currentlyDry = lexToggle.getAttribute("aria-checked") === "false";
+          const updated = await patchSettings({ lexware_dry_run: !(!currentlyDry) ? true : false });
+          if (updated) {
+            applyLexwareBadge(updated.lexware_dry_run);
+            panelToast("success", "Lexware-Modus geändert", updated.lexware_dry_run ? "Test-Modus aktiv" : "Live-Modus aktiv");
+          }
+        });
+
+        // ─── System info + counts ───
+        async function loadSystemInfo() {
+          try {
+            const r = await fetch("/system/info");
+            if (!r.ok) return;
+            const s = await r.json();
+            document.getElementById("info-version").textContent = "v" + s.version;
+            document.getElementById("info-total-jobs").textContent = s.total_jobs;
+            document.getElementById("info-cost").textContent = "€" + parseFloat(s.total_cost_eur || "0").toFixed(2);
+            document.getElementById("info-ws").textContent = s.websocket_clients > 0 ? `connected (${s.websocket_clients})` : "offline";
+            document.getElementById("info-lexware").textContent = s.lexware_dry_run ? "test (dry-run)" : "live";
+            document.getElementById("settings-today-count").textContent = s.jobs_today ?? "?";
+          } catch (_) {}
+        }
+        function refreshAll() { loadSettings(); loadSystemInfo(); }
+
+        // ─── Delete actions ───
+        async function deleteRecent10() {
+          const ok = await openModal({
+            title: "Letzte 10 Jobs löschen",
+            body: "10 Jobs werden gelöscht. Original-Dateien bleiben im Archiv. Fortfahren?",
+          });
+          if (!ok) return;
+          const r = await fetch("/jobs?recent=10", { method: "DELETE", headers: authHeaders });
+          if (!r.ok) { panelToast("error", "Löschen fehlgeschlagen", `HTTP ${r.status}`); return; }
+          const out = await r.json();
+          panelToast("success", `${out.deleted} Jobs gelöscht`, "Originaldateien bleiben im Archiv");
+          loadSystemInfo();
+        }
+        async function deleteToday() {
+          const info = await fetch("/system/info").then(r => r.json()).catch(() => ({ jobs_today: 0 }));
+          const ok = await openModal({
+            title: "Alle Jobs heute löschen",
+            body: `${info.jobs_today} Jobs von heute werden gelöscht. Fortfahren?`,
+          });
+          if (!ok) return;
+          const r = await fetch("/jobs?day=today", { method: "DELETE", headers: authHeaders });
+          if (!r.ok) { panelToast("error", "Löschen fehlgeschlagen", `HTTP ${r.status}`); return; }
+          const out = await r.json();
+          panelToast("success", `${out.deleted} Jobs gelöscht`, "Heute-Liste leer");
+          loadSystemInfo();
+        }
+        async function resetAll() {
+          const ok = await openModal({
+            title: "Alle Demo-Daten zurücksetzen",
+            body: "Alle Jobs werden gelöscht. Archiv bleibt erhalten. Diese Aktion kann nicht rückgängig gemacht werden.",
+            requireReset: true,
+            danger: true,
+          });
+          if (!ok) return;
+          const r = await fetch("/system/reset", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...authHeaders },
+            body: JSON.stringify({ confirm: "RESET" }),
+          });
+          if (!r.ok) { panelToast("error", "Reset fehlgeschlagen", `HTTP ${r.status}`); return; }
+          const out = await r.json();
+          panelToast("success", "System zurückgesetzt", `${out.jobs_deleted} Jobs gelöscht, Archiv erhalten`);
+          loadSystemInfo();
+        }
+        document.querySelectorAll("[data-action]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const a = btn.dataset.action;
+            if (a === "delete-recent") deleteRecent10();
+            else if (a === "delete-today") deleteToday();
+            else if (a === "reset") resetAll();
+          });
+        });
+
+        // Expose so index.html can hook the WS jobs_deleted event for fade-out.
+        window.__cockpitOnJobsDeleted = function (ids) {
+          (ids || []).forEach((jid) => {
+            const row = document.getElementById(`row-${jid}`);
+            if (row) {
+              row.classList.add("row-fade-out");
+              setTimeout(() => row.remove(), 220);
+            }
+          });
+          loadSystemInfo();
+        };
+      })();
+    </script>
     <main class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       {% block content %}{% endblock %}
     </main>

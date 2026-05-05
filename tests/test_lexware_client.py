@@ -107,9 +107,7 @@ class TestConnection:
         assert client.test_connection() is False
 
 
-def _contact_entry(
-    cid: str, *, name: str | None = None, vat: str | None = None
-) -> dict:
+def _contact_entry(cid: str, *, name: str | None = None, vat: str | None = None) -> dict:
     """Build a Lexware contact response entry shaped like the live API."""
     company: dict = {}
     if name is not None:
@@ -166,9 +164,7 @@ class TestContactLookup:
         assert body["roles"] == {"vendor": {}}
         assert body["company"]["vatRegistrationId"] == "DE123456789"
 
-    def test_creates_new_when_name_matches_but_vat_differs(
-        self, settings_with_token
-    ) -> None:
+    def test_creates_new_when_name_matches_but_vat_differs(self, settings_with_token) -> None:
         # Same company name, different VAT → must create new (VAT priority).
         fake = _mk_client(
             [
@@ -193,9 +189,7 @@ class TestContactLookup:
         post_call = fake.request.call_args_list[1]
         assert post_call.args[0] == "POST"
 
-    def test_creates_new_when_multiple_candidates_no_vat_match(
-        self, settings_with_token
-    ) -> None:
+    def test_creates_new_when_multiple_candidates_no_vat_match(self, settings_with_token) -> None:
         # Lexware substring match returns several contacts, none with our VAT.
         fake = _mk_client(
             [
@@ -241,9 +235,7 @@ class TestContactLookup:
                 _mk_response(
                     body={
                         "content": [
-                            _contact_entry(
-                                "c-existing", name="Seller GmbH", vat="de 123 456 789"
-                            )
+                            _contact_entry("c-existing", name="Seller GmbH", vat="de 123 456 789")
                         ]
                     }
                 )
@@ -338,9 +330,7 @@ class TestContactLookup:
         cid = client.find_or_create_contact(_invoice_no_vat().lieferant)
         assert cid == "c-new"
 
-    def test_regression_unrelated_supplier_does_not_match(
-        self, settings_with_token
-    ) -> None:
+    def test_regression_unrelated_supplier_does_not_match(self, settings_with_token) -> None:
         # Reproduces the original bug: searching for "Autoteile Europa GmbH"
         # against a server that returns "Berliner Bauhandel GmbH" (first row
         # in an unfiltered list) must NOT reuse that contact.
@@ -418,8 +408,6 @@ class TestVoucherPayload:
 
     @staticmethod
     def _payload(positionen: list[Position], **inv_overrides) -> dict:
-        from src.lexware_client import LexwareClient as _LX
-
         inv = _invoice()
         inv.positionen = positionen
         # Extractor totals are intentionally wrong here — payload must
@@ -427,7 +415,7 @@ class TestVoucherPayload:
         inv.summe_netto = inv_overrides.get("summe_netto", Decimal("0"))
         inv.summe_ust = inv_overrides.get("summe_ust", Decimal("0"))
         inv.summe_brutto = inv_overrides.get("summe_brutto", Decimal("0"))
-        return _LX._build_voucher_payload(inv, contact_id="c-x")
+        return LexwareClient._build_voucher_payload(inv, contact_id="c-x")
 
     @staticmethod
     def _items_consistent(payload: dict) -> None:

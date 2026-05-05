@@ -23,18 +23,21 @@ import tempfile
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import structlog
 from fastapi import (
     BackgroundTasks,
+    Body,
     Depends,
     FastAPI,
     File,
     Header,
     HTTPException,
     Request,
+    Response,
     UploadFile,
     WebSocket,
     WebSocketDisconnect,
@@ -42,6 +45,8 @@ from fastapi import (
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 
+from src import admin_log
+from src.admin_settings import AdminSettings, settings_path_for
 from src.config import Settings, get_settings
 from src.cost_tracker import CostTracker
 from src.dashboard.format import humanize_stages
@@ -80,6 +85,7 @@ def _make_api_key_dep(settings: Settings) -> Callable[[str | None], Awaitable[No
 async def _run_pipeline_for_job(
     *,
     settings: Settings,
+    admin: AdminSettings,
     job_id: str,
     file_path: Path,
     store: JobStore,
@@ -109,7 +115,15 @@ async def _run_pipeline_for_job(
         )
 
     try:
-        pipeline = ProcessInvoicePipeline(settings)
+        # Apply user-mutable admin overrides at run time so a slider tweak
+        # in the dashboard takes effect on the next job without a restart.
+        overlaid = settings.model_copy(
+            update={
+                "confidence_review_threshold": admin.confidence_threshold,
+                "lexware_dry_run": admin.lexware_dry_run,
+            }
+        )
+        pipeline = ProcessInvoicePipeline(overlaid)
         result = await asyncio.to_thread(
             pipeline.run, file_path, upload=True, archive=True, on_stage=_on_stage
         )
@@ -142,6 +156,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     db_path = settings.archive_dir / "jobs.db"
     store = JobStore(db_path)
     manager = WebSocketManager()
+    admin = AdminSettings(
+        settings_path_for(settings.archive_dir),
+        default_confidence=settings.confidence_review_threshold,
+        default_lexware_dry_run=settings.lexware_dry_run,
+    )
+    admin_log_path = Path("logs") / "admin_actions.log"
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -183,6 +203,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {
                 "job": job_data,
                 "human_stages": humanize_stages(job_data.get("pipeline_result_json")),
+                "api_key": settings.api_key.get_secret_value(),
             },
         )
 
@@ -193,7 +214,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "status": "ok",
             "version": app.version,
-            "lexware_dry_run": settings.lexware_dry_run,
+            "lexware_dry_run": admin.lexware_dry_run,
         }
 
     @app.get("/stats")
@@ -269,6 +290,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         background.add_task(
             _run_pipeline_for_job,
             settings=settings,
+            admin=admin,
             job_id=job_id,
             file_path=upload_path,
             store=store,
@@ -282,6 +304,160 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "file_hash": file_hash,
             },
         )
+
+    # ─── Admin / settings ──────────────────────────────────────────────────────
+
+    def _client_ip(request: Request) -> str:
+        if request.client:
+            return request.client.host
+        return "-"
+
+    @app.delete(
+        "/jobs/{job_id}",
+        status_code=204,
+        dependencies=[Depends(require_key)],
+    )
+    async def delete_job(job_id: str, request: Request) -> Response:
+        removed = await store.delete(job_id)
+        if not removed:
+            raise HTTPException(status_code=404, detail="job not found")
+        admin_log.record(
+            log_path=admin_log_path,
+            action="job_delete",
+            ip=_client_ip(request),
+            detail={"job_id": job_id},
+        )
+        manager.broadcast_threadsafe({"type": "jobs_deleted", "job_ids": [job_id]})
+        return Response(status_code=204)
+
+    @app.delete("/jobs", dependencies=[Depends(require_key)])
+    async def delete_jobs_bulk(
+        request: Request,
+        day: str | None = None,
+        before: str | None = None,
+        recent: int | None = None,
+    ) -> dict[str, Any]:
+        if recent is not None:
+            if recent <= 0:
+                raise HTTPException(status_code=400, detail="recent must be > 0")
+            ids = await store.delete_recent(min(recent, 1000))
+        elif day == "today":
+            cutoff = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+            ids = await store.delete_since(cutoff)
+        elif before:
+            try:
+                cutoff = datetime.fromisoformat(before)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail="invalid before") from exc
+
+            # delete jobs strictly older than cutoff
+            async def _delete_before() -> list[str]:
+                import aiosqlite
+
+                async with aiosqlite.connect(db_path) as db:
+                    db.row_factory = aiosqlite.Row
+                    async with db.execute(
+                        "SELECT id FROM jobs WHERE created_at < ?", (cutoff.isoformat(),)
+                    ) as cur:
+                        rows = await cur.fetchall()
+                    rids = [r["id"] for r in rows]
+                    if rids:
+                        await db.execute(
+                            "DELETE FROM jobs WHERE created_at < ?", (cutoff.isoformat(),)
+                        )
+                        await db.commit()
+                return rids
+
+            ids = await _delete_before()
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="provide one of: ?day=today, ?before=<iso>, ?recent=<n>",
+            )
+
+        admin_log.record(
+            log_path=admin_log_path,
+            action="jobs_bulk_delete",
+            ip=_client_ip(request),
+            detail={
+                "selector": {"day": day, "before": before, "recent": recent},
+                "deleted": len(ids),
+            },
+        )
+        if ids:
+            manager.broadcast_threadsafe({"type": "jobs_deleted", "job_ids": ids})
+        return {"deleted": len(ids), "job_ids": ids}
+
+    @app.post("/system/reset", dependencies=[Depends(require_key)])
+    async def system_reset(
+        request: Request,
+        body: dict[str, Any] = Body(default_factory=dict),
+    ) -> dict[str, Any]:
+        if body.get("confirm") != "RESET":
+            raise HTTPException(
+                status_code=400,
+                detail='reset requires body {"confirm":"RESET"}',
+            )
+        # snapshot ids first so we can fan out the WS event
+        recent = await store.list_recent(limit=10_000)
+        ids = [r.id for r in recent]
+        deleted = await store.delete_all()
+        admin_log.record(
+            log_path=admin_log_path,
+            action="system_reset",
+            ip=_client_ip(request),
+            detail={"jobs_deleted": deleted},
+        )
+        if ids:
+            manager.broadcast_threadsafe({"type": "jobs_deleted", "job_ids": ids})
+        manager.broadcast_threadsafe({"type": "system_reset"})
+        return {
+            "jobs_deleted": deleted,
+            "preserved": ["archive", "cost_tracker"],
+        }
+
+    @app.get("/settings")
+    async def get_admin_settings() -> dict[str, Any]:
+        return admin.as_dict()
+
+    @app.patch("/settings", dependencies=[Depends(require_key)])
+    async def patch_admin_settings(
+        request: Request,
+        body: dict[str, Any] = Body(default_factory=dict),
+    ) -> dict[str, Any]:
+        try:
+            updated = admin.update(**body)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        admin_log.record(
+            log_path=admin_log_path,
+            action="settings_patch",
+            ip=_client_ip(request),
+            detail={"changes": body, "merged": updated},
+        )
+        manager.broadcast_threadsafe({"type": "settings_updated", "settings": updated})
+        return updated
+
+    @app.get("/system/info")
+    async def system_info() -> dict[str, Any]:
+        try:
+            tracker = CostTracker(
+                log_path=settings.cost_log_path, usd_eur_rate=settings.usd_eur_rate
+            )
+            today = tracker.report("all")
+            cost_eur = str(today.total_cost_eur)
+        except Exception:
+            cost_eur = "0.00"
+        return {
+            "version": app.version,
+            "total_jobs": await store.count(),
+            "jobs_today": await store.count_today(),
+            "total_cost_eur": cost_eur,
+            "websocket_clients": manager.client_count(),
+            "lexware_dry_run": admin.lexware_dry_run,
+            "confidence_threshold": admin.confidence_threshold,
+            "process_endpoint": "/process",
+        }
 
     @app.websocket("/ws/jobs")
     async def ws_jobs(websocket: WebSocket) -> None:
