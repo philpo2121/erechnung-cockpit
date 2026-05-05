@@ -36,6 +36,8 @@ from fastapi import (
     HTTPException,
     Request,
     UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
 )
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
@@ -45,7 +47,8 @@ from src.cost_tracker import CostTracker
 from src.dashboard.format import humanize_stages
 from src.job_store import JobStatus, JobStore
 from src.logging_setup import configure_logging
-from src.pipeline import ProcessInvoicePipeline
+from src.pipeline import PipelineResult, ProcessInvoicePipeline, StageResult
+from src.websocket_manager import WebSocketManager
 
 logger = structlog.get_logger(__name__)
 
@@ -75,14 +78,47 @@ def _make_api_key_dep(settings: Settings) -> Callable[[str | None], Awaitable[No
 
 
 async def _run_pipeline_for_job(
-    *, settings: Settings, job_id: str, file_path: Path, store: JobStore
+    *,
+    settings: Settings,
+    job_id: str,
+    file_path: Path,
+    store: JobStore,
+    manager: WebSocketManager,
 ) -> None:
-    """BackgroundTask: run the pipeline and persist the result."""
+    """BackgroundTask: run the pipeline and persist the result.
+
+    Broadcasts incremental ``stage_completed`` events over the WebSocket while
+    the pipeline runs, plus ``job_updated`` and ``job_completed`` / ``job_failed``
+    at the end so clients can keep their local state in sync without polling.
+    """
     await store.mark_running(job_id)
+    job_after_running = await store.get(job_id)
+    if job_after_running is not None:
+        manager.broadcast_threadsafe(
+            {"type": "job_updated", "job": job_after_running.model_dump(mode="json")}
+        )
+
+    def _on_stage(stage: StageResult, partial: PipelineResult) -> None:
+        manager.broadcast_threadsafe(
+            {
+                "type": "stage_completed",
+                "job_id": job_id,
+                "stage": stage.model_dump(mode="json"),
+                "partial": partial.model_dump(mode="json"),
+            }
+        )
+
     try:
         pipeline = ProcessInvoicePipeline(settings)
-        result = await asyncio.to_thread(pipeline.run, file_path, upload=True, archive=True)
+        result = await asyncio.to_thread(
+            pipeline.run, file_path, upload=True, archive=True, on_stage=_on_stage
+        )
         await store.mark_completed(job_id, pipeline_result_json=result.model_dump(mode="json"))
+        final = await store.get(job_id)
+        if final is not None:
+            manager.broadcast_threadsafe(
+                {"type": "job_completed", "job": final.model_dump(mode="json")}
+            )
         logger.info(
             "job_completed",
             job_id=job_id,
@@ -91,6 +127,11 @@ async def _run_pipeline_for_job(
     except Exception as exc:
         logger.exception("job_failed", job_id=job_id, error=str(exc))
         await store.mark_failed(job_id, error=f"{type(exc).__name__}: {exc}")
+        final = await store.get(job_id)
+        if final is not None:
+            manager.broadcast_threadsafe(
+                {"type": "job_failed", "job": final.model_dump(mode="json")}
+            )
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -100,10 +141,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     db_path = settings.archive_dir / "jobs.db"
     store = JobStore(db_path)
+    manager = WebSocketManager()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await store.init()
+        manager.bind_loop(asyncio.get_running_loop())
         yield
 
     app = FastAPI(
@@ -212,18 +255,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         upload_path = Path(fd.name)
 
         job_id = str(uuid.uuid4())
-        await store.create(
+        new_row = await store.create(
             job_id=job_id,
             file_path=str(upload_path),
             file_hash=file_hash,
             file_name=file_name,
         )
+        await manager.broadcast({"type": "job_created", "job": new_row.model_dump(mode="json")})
         background.add_task(
             _run_pipeline_for_job,
             settings=settings,
             job_id=job_id,
             file_path=upload_path,
             store=store,
+            manager=manager,
         )
         return JSONResponse(
             status_code=202,
@@ -233,6 +278,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "file_hash": file_hash,
             },
         )
+
+    @app.websocket("/ws/jobs")
+    async def ws_jobs(websocket: WebSocket) -> None:
+        await websocket.accept()
+        await manager.subscribe(websocket)
+        try:
+            # Push initial state so newly-connected clients have the current view.
+            recent = await store.list_recent(limit=20)
+            await websocket.send_json(
+                {
+                    "type": "snapshot",
+                    "jobs": [r.model_dump(mode="json") for r in recent],
+                }
+            )
+            while True:
+                # We don't expect inbound messages; this just keeps the loop alive.
+                await websocket.receive_text()
+        except WebSocketDisconnect:
+            pass
+        except Exception as exc:
+            logger.debug("ws_loop_error", error=str(exc))
+        finally:
+            await manager.unsubscribe(websocket)
 
     return app
 

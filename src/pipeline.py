@@ -111,6 +111,7 @@ class ProcessInvoicePipeline:
         *,
         archive: bool = True,
         upload: bool = True,
+        on_stage: Callable[[StageResult, PipelineResult], None] | None = None,
     ) -> PipelineResult:
         """Run the pipeline on *file_path*.
 
@@ -118,6 +119,10 @@ class ProcessInvoicePipeline:
             file_path: Source file (XML, PDF, image).
             archive: If True, copy artifacts under ``ARCHIVE_DIR/YYYY/MM/{id}/``.
             upload: If True and Lexware is configured, create the voucher.
+            on_stage: Optional callback fired with ``(stage, partial_result)``
+                after each stage finishes. Used by the API layer to broadcast
+                live updates over the WebSocket. The callback runs synchronously
+                — keep it cheap.
 
         Returns:
             A populated :class:`PipelineResult`. Never raises for normal stage
@@ -136,34 +141,42 @@ class ProcessInvoicePipeline:
             stages=[],
         )
 
+        def _emit(stage: StageResult) -> None:
+            result.stages.append(stage)
+            if on_stage is not None:
+                try:
+                    on_stage(stage, result)
+                except Exception as exc:  # never let UI break the pipeline
+                    logger.debug("on_stage_callback_failed", error=str(exc))
+
         # 1. Detect.
         det_stage, detection = self._run_stage(
             "detect",
             lambda: detect_format(file_path),
             summarize=lambda d: f"format={d.format.value} mime={d.details.mime_type}",
         )
-        result.stages.append(det_stage)
         result.detection = detection
+        _emit(det_stage)
 
         if not det_stage.success or detection is None:
             return self._finalize(result, started, archive=archive)
 
         # 2. Extract.
         ext_stage, invoice = self._run_extract_stage(file_path, detection)
-        result.stages.append(ext_stage)
         result.invoice_data = invoice
+        _emit(ext_stage)
 
         if invoice is not None:
             # 3. Validate (only XRechnung XML).
             if detection.format is InvoiceFormat.XRECHNUNG_XML:
                 val_stage, validation = self._run_validate_stage(file_path)
-                result.stages.append(val_stage)
                 result.validation_result = validation
+                _emit(val_stage)
 
             # 4. Plausibility.
             plaus_stage, plaus = self._run_plausibility_stage(invoice)
-            result.stages.append(plaus_stage)
             result.plausibility_result = plaus
+            _emit(plaus_stage)
 
             # Determine review status (used by later stages too).
             result.requires_human_review = requires_human_review(
@@ -173,10 +186,10 @@ class ProcessInvoicePipeline:
             # 5. Upload to Lexware (optional).
             if upload:
                 up_stage, upload_result = self._run_upload_stage(invoice, file_path)
-                result.stages.append(up_stage)
                 if upload_result is not None:
                     result.lexware_voucher_id = upload_result.voucher_id
                     result.lexware_voucher_url = upload_result.permalink_url
+                _emit(up_stage)
 
         # 6. Archive (optional, always last).
         if archive:
@@ -186,8 +199,8 @@ class ProcessInvoicePipeline:
                 started_at=started,
                 result=result,
             )
-            result.stages.append(arc_stage)
             result.archive_path = str(archive_path) if archive_path else None
+            _emit(arc_stage)
 
         # Cost-tracker snapshot for this run.
         try:
