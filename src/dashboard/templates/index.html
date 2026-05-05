@@ -22,6 +22,22 @@
   </div>
 </section>
 
+{# ─── Drop-Zone ────────────────────────────────────────────────────────────── #}
+<section class="mt-7">
+  <div id="dropzone"
+       class="dropzone group relative cursor-pointer rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/50 px-6 py-8 text-center transition-all duration-150 ease-out hover:border-slate-300 hover:bg-slate-100/80">
+    <input id="dropzone-input" type="file" multiple class="hidden" accept=".pdf,.xml,.jpg,.jpeg,.png,.tif,.tiff" />
+    <div class="pointer-events-none flex flex-col items-center gap-2">
+      <svg id="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" class="h-10 w-10 text-indigo-500 transition-colors duration-150">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9 4.5-4.5m0 0 4.5 4.5M12 3v13.5" />
+      </svg>
+      <div id="dropzone-headline" class="text-base font-medium text-slate-700">Rechnung hochladen</div>
+      <div id="dropzone-sub" class="text-sm text-slate-500">PDF, XRechnung, ZUGFeRD oder Foto hier ablegen</div>
+      <div class="text-xs text-slate-400">oder klicken zum Auswählen</div>
+    </div>
+  </div>
+</section>
+
 {# ─── Stats ─────────────────────────────────────────────────────────────────── #}
 <section class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
   {% set tiles = [
@@ -90,7 +106,103 @@
   </div>
 </section>
 
+{# ─── Toast container ──────────────────────────────────────────────────────── #}
+<div id="toast-stack" class="pointer-events-none fixed right-4 top-4 z-50 flex w-full max-w-sm flex-col gap-2"></div>
+
+<style>
+  .dropzone.is-drag-over {
+    border-style: solid;
+    border-color: rgb(99 102 241);
+    background-color: rgb(238 242 255);
+    transform: scale(1.005);
+    box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.2);
+  }
+  .dropzone.is-drag-over #dropzone-headline,
+  .dropzone.is-drag-over #dropzone-sub,
+  .dropzone.is-drag-over #dropzone-icon { color: rgb(79 70 229); }
+  .dropzone.is-drop-pulse { animation: drop-pulse 220ms ease-out; }
+  @keyframes drop-pulse {
+    0%   { transform: scale(1); }
+    50%  { transform: scale(1.02); }
+    100% { transform: scale(1); }
+  }
+  .dropzone.is-error {
+    border-color: rgb(244 63 94);
+    background-color: rgb(255 241 242);
+  }
+
+  .toast {
+    pointer-events: auto;
+    transform: translateX(110%);
+    opacity: 0;
+    transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1), opacity 250ms ease-out;
+  }
+  .toast.is-visible { transform: translateX(0); opacity: 1; }
+  .toast.is-leaving { transform: translateX(110%); opacity: 0; transition: transform 200ms ease-in, opacity 180ms ease-in; }
+
+  .row-glow-success { animation: row-glow-success 1100ms ease-out; }
+  @keyframes row-glow-success {
+    0%   { background-color: rgba(16, 185, 129, 0.18); }
+    100% { background-color: rgba(16, 185, 129, 0); }
+  }
+  .row-slide-in { animation: row-slide-in 250ms ease-out backwards; }
+  @keyframes row-slide-in {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+</style>
+
 <script>
+  const FILE_ICON_PDF = '<svg viewBox="0 0 24 24" class="h-5 w-5 text-rose-500" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm-1 7V3.5L18.5 9H13Z" opacity=".15"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6"/><text x="7" y="17" font-size="6" font-weight="700" fill="currentColor">PDF</text></svg>';
+  const FILE_ICON_XML = '<svg viewBox="0 0 24 24" class="h-5 w-5 text-indigo-500" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm-1 7V3.5L18.5 9H13Z" opacity=".15"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6"/><text x="7" y="17" font-size="6" font-weight="700" fill="currentColor">XML</text></svg>';
+  const FILE_ICON_IMG = '<svg viewBox="0 0 24 24" class="h-5 w-5 text-amber-500" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg>';
+  const FILE_ICON_OTHER = '<svg viewBox="0 0 24 24" class="h-5 w-5 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6"/></svg>';
+  }
+
+  // ─── State ────────────────────────────────────────────────────────────────
+  const jobsById = new Map();
+  let lastSeenStatus = new Map();   // job_id → previous status (for transition detection)
+  let liveMode = false;             // true once WebSocket open
+
+  // ─── Toast helpers ────────────────────────────────────────────────────────
+  const TOAST_ICON = {
+    info:    '<svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5"><path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z" clip-rule="evenodd"/></svg>',
+    success: '<svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.236 4.45L7.53 9.97a.75.75 0 0 0-1.06 1.06l2.5 2.5a.75.75 0 0 0 1.137-.089l3.75-5.25Z" clip-rule="evenodd"/></svg>',
+    warning: '<svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495ZM10 5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 5Zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd"/></svg>',
+    error:   '<svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM8.28 7.22a.75.75 0 0 0-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 1 0 1.06 1.06L10 11.06l1.72 1.72a.75.75 0 1 0 1.06-1.06L11.06 10l1.72-1.72a.75.75 0 0 0-1.06-1.06L10 8.94 8.28 7.22Z" clip-rule="evenodd"/></svg>',
+  };
+  const TOAST_COLOR = { info: "indigo", success: "emerald", warning: "amber", error: "rose" };
+
+  function toast({ type = "info", title, message = "", action = null, duration = 3500 }) {
+    const stack = document.getElementById("toast-stack");
+    const color = TOAST_COLOR[type];
+    const el = document.createElement("div");
+    el.className = `toast rounded-xl border-l-4 border-l-${color}-500 bg-white p-4 shadow-lg ring-1 ring-slate-200`;
+    el.innerHTML = `
+      <div class="flex items-start gap-3">
+        <span class="text-${color}-500">${TOAST_ICON[type]}</span>
+        <div class="min-w-0 flex-1">
+          <div class="text-sm font-semibold text-slate-900">${title}</div>
+          ${message ? `<div class="mt-0.5 text-xs text-slate-600">${message}</div>` : ""}
+          ${action ? `<a href="${action.href}" class="mt-2 inline-flex items-center gap-1 text-xs font-medium text-${color}-700 hover:text-${color}-800">${action.label} →</a>` : ""}
+        </div>
+        <button class="text-slate-400 hover:text-slate-700" aria-label="Schließen">
+          <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
+        </button>
+      </div>`;
+    const close = () => {
+      el.classList.add("is-leaving");
+      setTimeout(() => el.remove(), 220);
+    };
+    el.querySelector("button").addEventListener("click", close);
+    stack.prepend(el);
+    while (stack.children.length > 4) stack.lastElementChild?.remove();
+    requestAnimationFrame(() => el.classList.add("is-visible"));
+    if (duration > 0) setTimeout(close, duration);
+    return { close };
+  }
+
+  // ─── Status badge / file icon / time helpers ──────────────────────────────
   const STATUS_BADGE = {
     pending:   { cls: "bg-yellow-50 text-yellow-800 ring-yellow-600/20",   dot: "bg-yellow-500" },
     running:   { cls: "bg-sky-50 text-sky-800 ring-sky-600/20",            dot: "bg-sky-500 animate-pulse" },
@@ -98,11 +210,14 @@
     failed:    { cls: "bg-rose-50 text-rose-800 ring-rose-600/20",         dot: "bg-rose-500" },
     duplicate: { cls: "bg-slate-50 text-slate-700 ring-slate-500/20",      dot: "bg-slate-400" },
   };
-
-  const FILE_ICON_PDF = '<svg viewBox="0 0 24 24" class="h-5 w-5 text-rose-500" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm-1 7V3.5L18.5 9H13Z" opacity=".15"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6"/><text x="7" y="17" font-size="6" font-weight="700" fill="currentColor">PDF</text></svg>';
-  const FILE_ICON_XML = '<svg viewBox="0 0 24 24" class="h-5 w-5 text-indigo-500" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm-1 7V3.5L18.5 9H13Z" opacity=".15"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6"/><text x="7" y="17" font-size="6" font-weight="700" fill="currentColor">XML</text></svg>';
-  const FILE_ICON_IMG = '<svg viewBox="0 0 24 24" class="h-5 w-5 text-amber-500" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg>';
-  const FILE_ICON_OTHER = '<svg viewBox="0 0 24 24" class="h-5 w-5 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6"/></svg>';
+  function statusBadge(s) {
+    const cfg = STATUS_BADGE[s] || STATUS_BADGE.duplicate;
+    return `<span class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${cfg.cls}">
+              <span class="inline-block h-1.5 w-1.5 rounded-full ${cfg.dot}"></span>${s}
+            </span>`;
+  }
+  function brutto(p)    { return (p && p.invoice_data) ? `${p.invoice_data.summe_brutto} ${p.invoice_data.waehrung}` : "—"; }
+  function lieferant(p) { return (p && p.invoice_data) ? p.invoice_data.lieferant.adresse.name : null; }
 
   function fileIcon(name) {
     const ext = (name || "").split(".").pop().toLowerCase();
@@ -111,7 +226,6 @@
     if (["jpg","jpeg","png","tif","tiff","webp"].includes(ext)) return FILE_ICON_IMG;
     return FILE_ICON_OTHER;
   }
-
   function relativeTime(iso) {
     if (!iso) return "—";
     const diff = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -122,24 +236,7 @@
     return `vor ${Math.floor(diff / 86400)} Tagen`;
   }
 
-  function statusBadge(s) {
-    const cfg = STATUS_BADGE[s] || STATUS_BADGE.duplicate;
-    return `<span class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${cfg.cls}">
-              <span class="inline-block h-1.5 w-1.5 rounded-full ${cfg.dot}"></span>${s}
-            </span>`;
-  }
-
-  function brutto(p) {
-    if (!p || !p.invoice_data) return "—";
-    return `${p.invoice_data.summe_brutto} ${p.invoice_data.waehrung}`;
-  }
-
-  function lieferant(p) {
-    if (!p || !p.invoice_data) return "—";
-    return p.invoice_data.lieferant.adresse.name;
-  }
-
-  // Sparkline buffers — 12 mock points per metric, updated each refresh.
+  // ─── Sparklines ───────────────────────────────────────────────────────────
   const sparkBuf = { total: [], success: [], failed: [], cost: [] };
   function pushSpark(key, value) {
     const buf = sparkBuf[key];
@@ -152,19 +249,101 @@
     if (poly) poly.setAttribute("points", pts);
   }
 
-  async function refresh() {
-    try {
-      const [statsR, jobsR] = await Promise.all([fetch("/stats"), fetch("/jobs?limit=20")]);
-      if (!statsR.ok || !jobsR.ok) throw new Error("API error");
-      const stats = await statsR.json();
-      const jobs = await jobsR.json();
+  // ─── Render ───────────────────────────────────────────────────────────────
+  function renderRow(j, opts = {}) {
+    const supplier = lieferant(j.pipeline_result_json);
+    const supplierCell = supplier
+      ? `<span class="block truncate max-w-[18rem]">${supplier}</span>`
+      : `<span class="block h-3 w-32 animate-pulse rounded bg-slate-200"></span>`;
+    const bruttoCell = (j.pipeline_result_json && j.pipeline_result_json.invoice_data)
+      ? `${j.pipeline_result_json.invoice_data.summe_brutto} ${j.pipeline_result_json.invoice_data.waehrung}`
+      : `<span class="inline-block h-3 w-14 animate-pulse rounded bg-slate-200 align-middle"></span>`;
+    const supplierMobile = supplier || "wird verarbeitet…";
+    const animClass = opts.animateIn ? "row-slide-in " : "";
+    const glowClass = opts.glow ? "row-glow-success " : "";
+    return `
+      <tr id="row-${j.id}" class="${animClass}${glowClass}cursor-pointer transition-colors hover:bg-slate-50/70" onclick="location.href='/jobs/${j.id}/view'">
+        <td class="px-5 py-3.5">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-50 ring-1 ring-inset ring-slate-200/70">${fileIcon(j.file_name)}</span>
+            <div class="min-w-0">
+              <div class="truncate font-medium text-slate-900">${j.file_name}</div>
+              <div class="truncate text-xs text-slate-400 sm:hidden">${supplierMobile} · <span class="font-mono text-slate-500">${brutto(j.pipeline_result_json)}</span></div>
+              <div class="hidden truncate text-xs text-slate-400 sm:block md:hidden">${supplierMobile} · ${relativeTime(j.created_at)}</div>
+              <div class="hidden truncate text-xs text-slate-400 md:block lg:hidden">${relativeTime(j.created_at)}</div>
+            </div>
+          </div>
+        </td>
+        <td class="px-5 py-3.5">${statusBadge(j.status)}</td>
+        <td class="hidden px-5 py-3.5 text-slate-700 md:table-cell">${supplierCell}</td>
+        <td class="hidden px-5 py-3.5 text-right font-mono tabular-nums text-slate-900 sm:table-cell">${bruttoCell}</td>
+        <td class="hidden px-5 py-3.5 text-slate-500 lg:table-cell">${relativeTime(j.created_at)}</td>
+        <td class="px-5 py-3.5 text-right">
+          <a href="/jobs/${j.id}/view" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-800">
+            Details
+            <svg viewBox="0 0 20 20" fill="currentColor" class="h-3 w-3"><path d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.168 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z"/></svg>
+          </a>
+        </td>
+      </tr>`;
+  }
 
+  function renderJobs() {
+    const tbody = document.getElementById("jobs-tbody");
+    const jobs = Array.from(jobsById.values()).sort(
+      (a, b) => new Date(b.created_at) - new Date(a.created_at)
+    ).slice(0, 20);
+    if (!jobs.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-20 text-center text-slate-400 italic">Noch keine Jobs. Ziehe eine Rechnung in die Drop-Zone oben oder lege eine Datei in den Inbox-Ordner.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = jobs.map(j => {
+      const prev = lastSeenStatus.get(j.id);
+      const animateIn = prev === undefined;
+      const glow = prev && prev !== "completed" && j.status === "completed";
+      lastSeenStatus.set(j.id, j.status);
+      return renderRow(j, { animateIn, glow });
+    }).join("");
+  }
+
+  function applyJob(job, { announce = false } = {}) {
+    const prev = jobsById.get(job.id);
+    jobsById.set(job.id, job);
+    renderJobs();
+
+    // Toasts on completion / failure transitions.
+    if (announce && prev && prev.status !== job.status) {
+      if (job.status === "completed") {
+        const inv = job.pipeline_result_json && job.pipeline_result_json.invoice_data;
+        toast({
+          type: "success",
+          title: "Rechnung verbucht",
+          message: inv ? `${inv.lieferant.adresse.name} · ${inv.summe_brutto} ${inv.waehrung}` : job.file_name,
+          action: { href: `/jobs/${job.id}/view`, label: "Details" },
+          duration: 6000,
+        });
+      } else if (job.status === "failed") {
+        toast({
+          type: "error",
+          title: "Pipeline fehlgeschlagen",
+          message: job.error || job.file_name,
+          action: { href: `/jobs/${job.id}/view`, label: "Details" },
+          duration: 0,
+        });
+      }
+    }
+  }
+
+  // ─── Stats refresh (lightweight, every 5s as fallback when WS is dead) ────
+  async function refreshStats() {
+    try {
+      const r = await fetch("/stats");
+      if (!r.ok) throw new Error("stats");
+      const stats = await r.json();
       const total = stats.total ?? 0;
       const success = ((stats.success_rate ?? 0) * 100);
       const failed = stats.failed ?? 0;
       const eur = parseFloat(stats.api_cost_eur_today ?? "0");
       const usd = parseFloat(stats.api_cost_usd_today ?? "0");
-
       document.getElementById("stat-total").textContent = total;
       document.getElementById("stat-success").textContent = success.toFixed(0) + "%";
       const failedEl = document.getElementById("stat-failed");
@@ -174,63 +353,168 @@
       const costEl = document.getElementById("stat-cost");
       costEl.textContent = "€" + eur.toFixed(2);
       costEl.title = "≈ $" + usd.toFixed(2);
+      pushSpark("total", total); pushSpark("success", success); pushSpark("failed", failed); pushSpark("cost", eur);
 
-      pushSpark("total",   total);
-      pushSpark("success", success);
-      pushSpark("failed",  failed);
-      pushSpark("cost",    eur);
-
-      document.getElementById("last-update").textContent =
-        "Live · " + new Date().toLocaleTimeString("de-DE");
-      document.getElementById("api-pulse").classList.remove("hidden");
-
-      // Hero "last job" indicator
-      const lastJobEl = document.getElementById("hero-last-job-text");
-      if (jobs.length) {
-        lastJobEl.textContent = relativeTime(jobs[0].created_at);
-      } else {
-        lastJobEl.textContent = "noch keiner";
-      }
       const sub = document.getElementById("hero-sub");
       const today = new Date().toLocaleDateString("de-DE", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
       sub.textContent = `${today} · ${total} Belege heute · ${success.toFixed(0)}% Erfolgsrate`;
 
-      const tbody = document.getElementById("jobs-tbody");
-      if (!jobs.length) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-20 text-center text-slate-400 italic">Noch keine Jobs. Lade eine Rechnung hoch oder lege eine Datei in den Inbox-Ordner.</td></tr>`;
-        return;
+      const lastJobEl = document.getElementById("hero-last-job-text");
+      const sorted = Array.from(jobsById.values()).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      lastJobEl.textContent = sorted.length ? relativeTime(sorted[0].created_at) : "noch keiner";
+
+      document.getElementById("last-update").textContent = "Live · " + new Date().toLocaleTimeString("de-DE");
+    } catch (_) { /* ignore */ }
+  }
+
+  // ─── WebSocket ────────────────────────────────────────────────────────────
+  let ws = null;
+  let wsReconnectDelay = 2000;
+  let pollingHandle = null;
+
+  function startPollingFallback() {
+    if (pollingHandle) return;
+    liveMode = false;
+    document.getElementById("api-pulse")?.classList.remove("bg-emerald-500");
+    document.getElementById("api-pulse")?.classList.add("bg-slate-400");
+    pollingHandle = setInterval(async () => {
+      try {
+        const r = await fetch("/jobs?limit=20");
+        if (!r.ok) return;
+        const list = await r.json();
+        list.forEach(j => applyJob(j));
+      } catch (_) { /* */ }
+    }, 5000);
+  }
+  function stopPollingFallback() {
+    if (pollingHandle) { clearInterval(pollingHandle); pollingHandle = null; }
+  }
+
+  function connectWs() {
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    ws = new WebSocket(`${proto}//${location.host}/ws/jobs`);
+    ws.addEventListener("open", () => {
+      liveMode = true;
+      wsReconnectDelay = 2000;
+      stopPollingFallback();
+      const dot = document.getElementById("api-pulse");
+      if (dot) { dot.classList.remove("hidden", "bg-slate-400"); dot.classList.add("bg-emerald-500"); }
+    });
+    ws.addEventListener("message", (event) => {
+      let payload;
+      try { payload = JSON.parse(event.data); } catch (_) { return; }
+      if (payload.type === "snapshot" && Array.isArray(payload.jobs)) {
+        payload.jobs.forEach(j => jobsById.set(j.id, j));
+        renderJobs();
+      } else if (payload.type === "job_created" && payload.job) {
+        applyJob(payload.job);
+      } else if (payload.type === "job_updated" && payload.job) {
+        applyJob(payload.job);
+      } else if (payload.type === "stage_completed" && payload.job_id && payload.partial) {
+        // Merge partial pipeline result into running job for live UI updates.
+        const existing = jobsById.get(payload.job_id);
+        if (existing) {
+          existing.pipeline_result_json = payload.partial;
+          jobsById.set(payload.job_id, existing);
+          renderJobs();
+        }
+      } else if (payload.type === "job_completed" && payload.job) {
+        applyJob(payload.job, { announce: true });
+        refreshStats();
+      } else if (payload.type === "job_failed" && payload.job) {
+        applyJob(payload.job, { announce: true });
+        refreshStats();
       }
-      tbody.innerHTML = jobs.map(j => `
-        <tr class="cursor-pointer transition-colors hover:bg-slate-50/70" onclick="location.href='/jobs/${j.id}/view'">
-          <td class="px-5 py-3.5">
-            <div class="flex items-center gap-3 min-w-0">
-              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-50 ring-1 ring-inset ring-slate-200/70">${fileIcon(j.file_name)}</span>
-              <div class="min-w-0">
-                <div class="truncate font-medium text-slate-900">${j.file_name}</div>
-                <div class="truncate text-xs text-slate-400 sm:hidden">${lieferant(j.pipeline_result_json)} · <span class="font-mono text-slate-500">${brutto(j.pipeline_result_json)}</span></div>
-                <div class="hidden truncate text-xs text-slate-400 sm:block md:hidden">${lieferant(j.pipeline_result_json)} · ${relativeTime(j.created_at)}</div>
-                <div class="hidden truncate text-xs text-slate-400 md:block lg:hidden">${relativeTime(j.created_at)}</div>
-              </div>
-            </div>
-          </td>
-          <td class="px-5 py-3.5">${statusBadge(j.status)}</td>
-          <td class="hidden px-5 py-3.5 text-slate-700 md:table-cell"><span class="block truncate max-w-[18rem]">${lieferant(j.pipeline_result_json)}</span></td>
-          <td class="hidden px-5 py-3.5 text-right font-mono tabular-nums text-slate-900 sm:table-cell">${brutto(j.pipeline_result_json)}</td>
-          <td class="hidden px-5 py-3.5 text-slate-500 lg:table-cell">${relativeTime(j.created_at)}</td>
-          <td class="px-5 py-3.5 text-right">
-            <a href="/jobs/${j.id}/view" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-800">
-              Details
-              <svg viewBox="0 0 20 20" fill="currentColor" class="h-3 w-3"><path d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.168 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z"/></svg>
-            </a>
-          </td>
-        </tr>
-      `).join("");
-    } catch (e) {
-      document.getElementById("api-pulse").classList.add("hidden");
+    });
+    ws.addEventListener("close", () => {
+      ws = null;
+      liveMode = false;
+      startPollingFallback();
+      setTimeout(connectWs, wsReconnectDelay);
+      wsReconnectDelay = Math.min(wsReconnectDelay * 2, 8000);
+    });
+    ws.addEventListener("error", () => {
+      try { ws?.close(); } catch (_) {}
+    });
+  }
+
+  window.addEventListener("beforeunload", () => { try { ws?.close(); } catch (_) {} });
+
+  // ─── Drop-zone ────────────────────────────────────────────────────────────
+  const dropzone = document.getElementById("dropzone");
+  const dropzoneInput = document.getElementById("dropzone-input");
+  const dropzoneHeadline = document.getElementById("dropzone-headline");
+  const ALLOWED_EXT = ["pdf","xml","jpg","jpeg","png","tif","tiff"];
+  const MAX_BYTES = 15 * 1024 * 1024;
+
+  function setDragOver(on) {
+    dropzone.classList.toggle("is-drag-over", on);
+    dropzoneHeadline.textContent = on ? "Loslassen zum Hochladen" : "Rechnung hochladen";
+  }
+  function flashError(msg) {
+    dropzone.classList.add("is-error");
+    setTimeout(() => dropzone.classList.remove("is-error"), 1800);
+    toast({ type: "warning", title: "Datei abgelehnt", message: msg });
+  }
+
+  async function uploadFile(file) {
+    const ext = file.name.split(".").pop().toLowerCase();
+    if (!ALLOWED_EXT.includes(ext)) { flashError(`Nur ${ALLOWED_EXT.join(", ").toUpperCase()} erlaubt.`); return; }
+    if (file.size > MAX_BYTES) { flashError(`Datei zu groß (max ${(MAX_BYTES/1024/1024).toFixed(0)} MB).`); return; }
+
+    const fd = new FormData();
+    fd.append("file", file, file.name);
+    const t = toast({ type: "info", title: "Datei wird hochgeladen", message: file.name, duration: 0 });
+    try {
+      const r = await fetch("/process", { method: "POST", body: fd });
+      const data = await r.json().catch(() => ({}));
+      t.close();
+      if (r.status === 202) {
+        toast({ type: "info", title: "Verarbeitung gestartet", message: `${file.name} · Job ${(data.job_id || "").slice(0, 8)}…`, duration: 3500 });
+      } else if (r.status === 200 && data.status === "duplicate") {
+        toast({
+          type: "warning",
+          title: "Bereits verarbeitet",
+          message: `${file.name} (Hash bekannt)`,
+          action: { href: `/jobs/${data.duplicate_of}/view`, label: "Bestehenden Job ansehen" },
+          duration: 6000,
+        });
+      } else {
+        toast({ type: "error", title: `Upload fehlgeschlagen (${r.status})`, message: (data.detail || "Unbekannter Fehler"), duration: 0 });
+      }
+    } catch (err) {
+      t.close();
+      toast({ type: "error", title: "Verbindung verloren", message: "Server nicht erreichbar — bitte erneut versuchen.", duration: 0 });
     }
   }
 
-  refresh();
-  setInterval(refresh, 3000);
+  dropzone.addEventListener("click", () => dropzoneInput.click());
+  dropzoneInput.addEventListener("change", (e) => {
+    [...e.target.files].forEach(uploadFile);
+    e.target.value = "";
+  });
+  ["dragenter","dragover"].forEach(ev =>
+    dropzone.addEventListener(ev, (e) => { e.preventDefault(); setDragOver(true); })
+  );
+  ["dragleave","dragend"].forEach(ev =>
+    dropzone.addEventListener(ev, (e) => { if (e.target === dropzone) setDragOver(false); })
+  );
+  dropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    setDragOver(false);
+    dropzone.classList.add("is-drop-pulse");
+    setTimeout(() => dropzone.classList.remove("is-drop-pulse"), 240);
+    [...(e.dataTransfer?.files ?? [])].forEach(uploadFile);
+  });
+  // Prevent the browser navigating when files are dropped outside the zone.
+  ["dragover","drop"].forEach(ev =>
+    window.addEventListener(ev, (e) => { e.preventDefault(); }, false)
+  );
+
+  // ─── Bootstrap ────────────────────────────────────────────────────────────
+  refreshStats();
+  setInterval(refreshStats, 5000);
+  setInterval(renderJobs, 30000);  // refresh relative-time strings periodically
+  connectWs();
 </script>
 {% endblock %}
