@@ -498,6 +498,59 @@ class TestVoucherPayload:
         self._items_consistent(body)
         assert body["totalGrossAmount"] == (100.00 + 19.00) + (-12.00 + -2.28)
 
+    def test_all_negative_switches_to_purchasecreditnote(self) -> None:
+        # Vendor credit note: every line negative → flip type, send positive.
+        positionen = [
+            Position(
+                pos_nummer=1,
+                beschreibung="Gutschrift Pos 1",
+                menge=Decimal("1"),
+                einzelpreis_netto=Decimal("-100.00"),
+                gesamtpreis_netto=Decimal("-100.00"),
+                ust_satz_prozent=Decimal("19"),
+            ),
+            Position(
+                pos_nummer=2,
+                beschreibung="Gutschrift Pos 2",
+                menge=Decimal("1"),
+                einzelpreis_netto=Decimal("-50.00"),
+                gesamtpreis_netto=Decimal("-50.00"),
+                ust_satz_prozent=Decimal("19"),
+            ),
+        ]
+        body = self._payload(positionen)
+        assert body["type"] == "purchasecreditnote"
+        # Lexware credit notes carry positive amounts.
+        assert body["voucherItems"][0]["amount"] == 100.00
+        assert body["voucherItems"][1]["amount"] == 50.00
+        assert body["totalTaxAmount"] == 28.50
+        assert body["totalGrossAmount"] == 178.50
+        self._items_consistent(body)
+
+    def test_mixed_with_negative_line_stays_purchaseinvoice(self) -> None:
+        # Net total is still positive, so it's a normal invoice with a refund line.
+        positionen = [
+            Position(
+                pos_nummer=1,
+                beschreibung="Service",
+                menge=Decimal("1"),
+                einzelpreis_netto=Decimal("100.00"),
+                gesamtpreis_netto=Decimal("100.00"),
+                ust_satz_prozent=Decimal("19"),
+            ),
+            Position(
+                pos_nummer=2,
+                beschreibung="Refund",
+                menge=Decimal("1"),
+                einzelpreis_netto=Decimal("-12.00"),
+                gesamtpreis_netto=Decimal("-12.00"),
+                ust_satz_prozent=Decimal("19"),
+            ),
+        ]
+        body = self._payload(positionen)
+        assert body["type"] == "purchaseinvoice"
+        assert body["voucherItems"][1]["amount"] == -12.00
+
     def test_many_items_sum_matches_to_the_cent(self) -> None:
         # Worst-case rounding: many items with sub-cent residuals.
         positionen = [

@@ -334,6 +334,12 @@ class LexwareClient:
         we round each item independently with ROUND_HALF_UP at 0.01 and then
         derive the totals as the sum of those rounded item values — extractor
         totals are deliberately not passed through.
+
+        If the rounded item sum is negative (vendor credit note / Gutschrift),
+        the type flips to ``purchasecreditnote`` and all amounts are sent as
+        positive values, matching Lexware's convention for credit notes.
+        Mixed invoices with individual refund lines stay as
+        ``purchaseinvoice`` and keep the negative signs.
         """
         items: list[dict[str, Any]] = []
         net_total = Decimal("0.00")
@@ -352,10 +358,19 @@ class LexwareClient:
             net_total += net
             tax_total += tax
 
+        is_credit_note = net_total + tax_total < Decimal("0")
+        if is_credit_note:
+            for it in items:
+                it["amount"] = _decimal_to_float(_quantize(Decimal(str(it["amount"])) * -1))
+                it["taxAmount"] = _decimal_to_float(_quantize(Decimal(str(it["taxAmount"])) * -1))
+            net_total = -net_total
+            tax_total = -tax_total
+
         gross_total = _quantize(net_total + tax_total)
+        voucher_type = "purchasecreditnote" if is_credit_note else "purchaseinvoice"
 
         return {
-            "type": "purchaseinvoice",
+            "type": voucher_type,
             "voucherNumber": invoice.rechnungsnummer,
             "voucherDate": _to_lexware_datetime(invoice.rechnungsdatum),
             "dueDate": _to_lexware_datetime(invoice.faelligkeitsdatum),
