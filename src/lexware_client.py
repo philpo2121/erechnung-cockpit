@@ -149,32 +149,75 @@ class LexwareClient:
         return response.status_code == 200
 
     def find_or_create_contact(self, lieferant: Lieferant) -> str:
-        """Find a vendor contact matching *lieferant*; create one if missing.
+        """Strict vendor lookup: reuse only on exact match, else create new.
 
-        Lookup strategy (in order):
-            1. By VAT id via ``GET /contacts?vatRegistrationNumber=...``
-            2. By company name via ``GET /contacts?name=...``
-            3. Fall through to creation.
+        Decision rules:
+            - If lieferant has a VAT id: reuse only when exactly one existing
+              contact has the same normalized VAT id. Otherwise create new
+              (VAT id has priority over name).
+            - Else: reuse only when exactly one existing contact has the same
+              normalized name (case-insensitive, whitespace-collapsed).
+            - Multiple matches → ambiguous → always create new (avoid the
+              previous bug where "first hit" was silently used).
+
+        Lexware's ``GET /contacts`` filters server-side by name (substring/fuzzy)
+        only — it has no ``vatRegistrationNumber`` filter. We fetch a candidate
+        pool by name and filter client-side, so a server-side miss can't
+        produce a wrong-contact mapping.
 
         Returns:
             The Lexware contact id (UUID).
         """
-        if lieferant.ust_id:
-            existing = self._search_contacts({"vatRegistrationNumber": lieferant.ust_id})
-            if existing:
+        target_name = _normalize_name(lieferant.adresse.name)
+        target_vat = _normalize_vat(lieferant.ust_id)
+
+        candidates = self._fetch_contacts_by_name(lieferant.adresse.name)
+
+        if target_vat:
+            via = "vat"
+            matches = [
+                c
+                for c in candidates
+                if _normalize_vat(_company_field(c, "vatRegistrationId")) == target_vat
+            ]
+        else:
+            via = "name"
+            matches = [
+                c
+                for c in candidates
+                if _normalize_name(_company_field(c, "name")) == target_name
+            ]
+
+        logger.debug(
+            "lexware_contact_lookup",
+            vat=target_vat or None,
+            name=target_name,
+            via=via,
+            candidates=len(candidates),
+            matches=len(matches),
+        )
+
+        if len(matches) == 1:
+            existing_id = str(matches[0].get("id") or "")
+            if existing_id:
                 logger.info(
-                    "lexware_contact_found",
-                    via="vat_id",
-                    contact_id=existing,
+                    "lexware_contact_decision",
+                    decision="use_existing",
+                    via=via,
+                    contact_id=existing_id,
                 )
-                return existing
+                return existing_id
 
-        existing = self._search_contacts({"name": lieferant.adresse.name})
-        if existing:
-            logger.info("lexware_contact_found", via="name", contact_id=existing)
-            return existing
-
-        return self._create_vendor_contact(lieferant)
+        new_id = self._create_vendor_contact(lieferant)
+        logger.info(
+            "lexware_contact_decision",
+            decision="create_new",
+            via=via,
+            contact_id=new_id,
+            candidates=len(candidates),
+            matches=len(matches),
+        )
+        return new_id
 
     def upload_voucher(
         self,
@@ -231,20 +274,26 @@ class LexwareClient:
 
     # ─── Lookup / create helpers ───────────────────────────────────────────────
 
-    def _search_contacts(self, params: dict[str, str]) -> str | None:
-        """Hit ``GET /contacts`` with *params*; return the first match's id or None."""
+    def _fetch_contacts_by_name(self, name: str | None) -> list[dict[str, Any]]:
+        """Fetch candidate contact records via ``GET /contacts?name=...``.
+
+        Returns the raw list (with full ``company`` block) so the caller can
+        filter strictly client-side. Lexware's name filter is fuzzy/partial
+        and any unknown query param is silently ignored, so we never trust
+        the result set as-is.
+        """
+        if not name or not name.strip():
+            return []
         try:
-            response = self._request("GET", "/contacts", params=params)
+            response = self._request(
+                "GET", "/contacts", params={"name": name.strip(), "size": 100}
+            )
         except LexwareError as exc:
             logger.debug("lexware_contact_search_failed", error=str(exc))
-            return None
+            return []
         data = self._parse_json(response)
         contents = data.get("content") or data.get("data") or []
-        for entry in contents:
-            entry_id = entry.get("id")
-            if entry_id:
-                return str(entry_id)
-        return None
+        return [c for c in contents if isinstance(c, dict)]
 
     def _create_vendor_contact(self, lieferant: Lieferant) -> str:
         body: dict[str, Any] = {
@@ -383,6 +432,29 @@ class LexwareClient:
 
 
 # ─── Helpers ───────────────────────────────────────────────────────────────────
+
+
+def _normalize_vat(vat: str | None) -> str:
+    """Normalize a VAT id for equality comparison: strip, uppercase, drop spaces."""
+    if not vat:
+        return ""
+    return vat.strip().upper().replace(" ", "")
+
+
+def _normalize_name(name: str | None) -> str:
+    """Normalize a company name: strip, casefold, collapse internal whitespace."""
+    if not name:
+        return ""
+    return " ".join(name.split()).casefold()
+
+
+def _company_field(contact: dict[str, Any], field: str) -> str | None:
+    """Return ``contact["company"][field]`` if both layers exist, else None."""
+    company = contact.get("company")
+    if not isinstance(company, dict):
+        return None
+    value = company.get(field)
+    return value if isinstance(value, str) else None
 
 
 def _q2(value: Decimal) -> float:

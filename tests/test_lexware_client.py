@@ -107,43 +107,215 @@ class TestConnection:
         assert client.test_connection() is False
 
 
-class TestContactLookup:
-    def test_finds_existing_by_vat_id(self, settings_with_token) -> None:
-        fake = _mk_client([_mk_response(body={"content": [{"id": "c-existing-1"}]})])
-        client = LexwareClient(settings_with_token, http_client=fake)
-        cid = client.find_or_create_contact(_invoice().lieferant)
-        assert cid == "c-existing-1"
-        # Verify it queried by vatRegistrationNumber.
-        call = fake.request.call_args_list[0]
-        assert "vatRegistrationNumber" in call.kwargs["params"]
+def _contact_entry(
+    cid: str, *, name: str | None = None, vat: str | None = None
+) -> dict:
+    """Build a Lexware contact response entry shaped like the live API."""
+    company: dict = {}
+    if name is not None:
+        company["name"] = name
+    if vat is not None:
+        company["vatRegistrationId"] = vat
+    return {"id": cid, "company": company}
 
-    def test_falls_back_to_name_lookup(self, settings_with_token) -> None:
+
+def _invoice_no_vat() -> InvoiceData:
+    inv = _invoice()
+    inv.lieferant.ust_id = None
+    return inv
+
+
+class TestContactLookup:
+    def test_finds_existing_by_exact_vat_id(self, settings_with_token) -> None:
+        # Single candidate with matching VAT → reuse.
         fake = _mk_client(
             [
-                _mk_response(body={"content": []}),  # vat-id miss
-                _mk_response(body={"content": [{"id": "c-by-name"}]}),  # name hit
+                _mk_response(
+                    body={
+                        "content": [
+                            _contact_entry(
+                                "c-existing-1",
+                                name="Seller GmbH",
+                                vat="DE123456789",
+                            )
+                        ]
+                    }
+                )
             ]
         )
         client = LexwareClient(settings_with_token, http_client=fake)
         cid = client.find_or_create_contact(_invoice().lieferant)
-        assert cid == "c-by-name"
+        assert cid == "c-existing-1"
+        # Lookup is by name (Lexware has no vatRegistrationNumber filter).
+        call = fake.request.call_args_list[0]
+        assert call.kwargs["params"]["name"] == "Seller GmbH"
 
-    def test_creates_new_when_no_match(self, settings_with_token) -> None:
+    def test_creates_new_when_no_candidates(self, settings_with_token) -> None:
         fake = _mk_client(
             [
-                _mk_response(body={"content": []}),  # vat-id miss
-                _mk_response(body={"content": []}),  # name miss
+                _mk_response(body={"content": []}),
                 _mk_response(status=201, body={"id": "c-new"}),
             ]
         )
         client = LexwareClient(settings_with_token, http_client=fake)
         cid = client.find_or_create_contact(_invoice().lieferant)
         assert cid == "c-new"
-        post_call = fake.request.call_args_list[2]
+        post_call = fake.request.call_args_list[1]
         assert post_call.args[0] == "POST"
         body = post_call.kwargs["json"]
         assert body["roles"] == {"vendor": {}}
         assert body["company"]["vatRegistrationId"] == "DE123456789"
+
+    def test_creates_new_when_name_matches_but_vat_differs(
+        self, settings_with_token
+    ) -> None:
+        # Same company name, different VAT → must create new (VAT priority).
+        fake = _mk_client(
+            [
+                _mk_response(
+                    body={
+                        "content": [
+                            _contact_entry(
+                                "c-other",
+                                name="Seller GmbH",
+                                vat="DE999999999",
+                            )
+                        ]
+                    }
+                ),
+                _mk_response(status=201, body={"id": "c-new"}),
+            ]
+        )
+        client = LexwareClient(settings_with_token, http_client=fake)
+        cid = client.find_or_create_contact(_invoice().lieferant)
+        assert cid == "c-new"
+        # Verify a POST /contacts was made.
+        post_call = fake.request.call_args_list[1]
+        assert post_call.args[0] == "POST"
+
+    def test_creates_new_when_multiple_candidates_no_vat_match(
+        self, settings_with_token
+    ) -> None:
+        # Lexware substring match returns several contacts, none with our VAT.
+        fake = _mk_client(
+            [
+                _mk_response(
+                    body={
+                        "content": [
+                            _contact_entry("c-a", name="Berliner Bauhandel GmbH", vat="DE111"),
+                            _contact_entry("c-b", name="Berliner Möbel GmbH", vat="DE222"),
+                            _contact_entry("c-c", name="Seller Different", vat="DE333"),
+                        ]
+                    }
+                ),
+                _mk_response(status=201, body={"id": "c-new"}),
+            ]
+        )
+        client = LexwareClient(settings_with_token, http_client=fake)
+        cid = client.find_or_create_contact(_invoice().lieferant)
+        assert cid == "c-new"
+
+    def test_creates_new_when_multiple_vat_matches(self, settings_with_token) -> None:
+        # Ambiguous: two contacts with the same VAT → can't pick safely.
+        fake = _mk_client(
+            [
+                _mk_response(
+                    body={
+                        "content": [
+                            _contact_entry("c-1", name="Seller GmbH", vat="DE123456789"),
+                            _contact_entry("c-2", name="Seller GmbH (alt)", vat="DE123456789"),
+                        ]
+                    }
+                ),
+                _mk_response(status=201, body={"id": "c-new"}),
+            ]
+        )
+        client = LexwareClient(settings_with_token, http_client=fake)
+        cid = client.find_or_create_contact(_invoice().lieferant)
+        assert cid == "c-new"
+
+    def test_vat_normalization_matches_spaces_and_case(self, settings_with_token) -> None:
+        # Lexware stores "de 123 456 789", lieferant has "DE123456789" — match.
+        fake = _mk_client(
+            [
+                _mk_response(
+                    body={
+                        "content": [
+                            _contact_entry(
+                                "c-existing", name="Seller GmbH", vat="de 123 456 789"
+                            )
+                        ]
+                    }
+                )
+            ]
+        )
+        client = LexwareClient(settings_with_token, http_client=fake)
+        cid = client.find_or_create_contact(_invoice().lieferant)
+        assert cid == "c-existing"
+
+    def test_no_vat_id_uses_name_match_strictly(self, settings_with_token) -> None:
+        # No VAT id → exact name match required.
+        fake = _mk_client(
+            [
+                _mk_response(
+                    body={
+                        "content": [
+                            _contact_entry("c-by-name", name="Seller GmbH"),
+                            _contact_entry("c-substring", name="Seller GmbH Berlin"),
+                        ]
+                    }
+                )
+            ]
+        )
+        client = LexwareClient(settings_with_token, http_client=fake)
+        cid = client.find_or_create_contact(_invoice_no_vat().lieferant)
+        assert cid == "c-by-name"
+
+    def test_no_vat_id_creates_when_no_exact_name(self, settings_with_token) -> None:
+        fake = _mk_client(
+            [
+                _mk_response(
+                    body={
+                        "content": [
+                            _contact_entry("c-substring", name="Seller GmbH Berlin"),
+                        ]
+                    }
+                ),
+                _mk_response(status=201, body={"id": "c-new"}),
+            ]
+        )
+        client = LexwareClient(settings_with_token, http_client=fake)
+        cid = client.find_or_create_contact(_invoice_no_vat().lieferant)
+        assert cid == "c-new"
+
+    def test_regression_unrelated_supplier_does_not_match(
+        self, settings_with_token
+    ) -> None:
+        # Reproduces the original bug: searching for "Autoteile Europa GmbH"
+        # against a server that returns "Berliner Bauhandel GmbH" (first row
+        # in an unfiltered list) must NOT reuse that contact.
+        autoteile = _invoice()
+        autoteile.lieferant.adresse.name = "Autoteile Europa GmbH"
+        autoteile.lieferant.ust_id = "DE987654321"
+        fake = _mk_client(
+            [
+                _mk_response(
+                    body={
+                        "content": [
+                            _contact_entry(
+                                "c-berliner-bauhandel",
+                                name="Berliner Bauhandel GmbH",
+                                vat="DE201458963",
+                            )
+                        ]
+                    }
+                ),
+                _mk_response(status=201, body={"id": "c-autoteile-new"}),
+            ]
+        )
+        client = LexwareClient(settings_with_token, http_client=fake)
+        cid = client.find_or_create_contact(autoteile.lieferant)
+        assert cid == "c-autoteile-new"
 
 
 class TestVoucherUpload:
