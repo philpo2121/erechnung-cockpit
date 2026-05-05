@@ -292,8 +292,6 @@ class LexwareClient:
             "type": "purchaseinvoice",
             "voucherNumber": invoice.rechnungsnummer,
             "voucherDate": _to_lexware_datetime(invoice.rechnungsdatum),
-            "shippingDate": _to_lexware_datetime(invoice.liefer_oder_leistungsdatum)
-            or _to_lexware_datetime(invoice.rechnungsdatum),
             "dueDate": _to_lexware_datetime(invoice.faelligkeitsdatum),
             "totalGrossAmount": _q2(invoice.summe_brutto),
             "totalTaxAmount": _q2(invoice.summe_ust),

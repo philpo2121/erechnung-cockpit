@@ -165,6 +165,8 @@ class TestVoucherUpload:
         assert body["type"] == "purchaseinvoice"
         assert body["contactId"] == "c-1"
         assert body["totalGrossAmount"] == 119.00
+        # Lexware rejects shippingDate for purchaseinvoice — must be absent.
+        assert "shippingDate" not in body
 
     def test_upload_voucher_400_raises(self, settings_with_token, tmp_path: Path) -> None:
         original = tmp_path / "src.xml"
