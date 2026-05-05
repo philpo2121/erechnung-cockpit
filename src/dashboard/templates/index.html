@@ -207,7 +207,9 @@
               <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-50 ring-1 ring-inset ring-slate-200/70">${fileIcon(j.file_name)}</span>
               <div class="min-w-0">
                 <div class="truncate font-medium text-slate-900">${j.file_name}</div>
-                <div class="truncate text-xs text-slate-400 md:hidden">${lieferant(j.pipeline_result_json)}</div>
+                <div class="truncate text-xs text-slate-400 sm:hidden">${lieferant(j.pipeline_result_json)} · <span class="font-mono text-slate-500">${brutto(j.pipeline_result_json)}</span></div>
+                <div class="hidden truncate text-xs text-slate-400 sm:block md:hidden">${lieferant(j.pipeline_result_json)} · ${relativeTime(j.created_at)}</div>
+                <div class="hidden truncate text-xs text-slate-400 md:block lg:hidden">${relativeTime(j.created_at)}</div>
               </div>
             </div>
           </td>
