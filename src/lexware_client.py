@@ -326,25 +326,41 @@ class LexwareClient:
 
     @staticmethod
     def _build_voucher_payload(invoice: InvoiceData, *, contact_id: str) -> dict[str, Any]:
+        """Construct the Lexware POST /vouchers body for a purchaseinvoice.
+
+        Lexware re-derives ``totalTaxAmount`` and ``totalGrossAmount`` from the
+        item list and rejects requests where the supplied totals disagree with
+        the per-item sums (``invalid_total_taxamount`` / 406). To stay in sync,
+        we round each item independently with ROUND_HALF_UP at 0.01 and then
+        derive the totals as the sum of those rounded item values — extractor
+        totals are deliberately not passed through.
+        """
         items: list[dict[str, Any]] = []
+        net_total = Decimal("0.00")
+        tax_total = Decimal("0.00")
         for pos in invoice.positionen:
-            tax = pos.gesamtpreis_netto * pos.ust_satz_prozent / Decimal("100")
+            net = _quantize(pos.gesamtpreis_netto)
+            tax = _quantize(pos.gesamtpreis_netto * pos.ust_satz_prozent / Decimal("100"))
             items.append(
                 {
-                    "amount": _q2(pos.gesamtpreis_netto),
-                    "taxAmount": _q2(tax),
+                    "amount": _decimal_to_float(net),
+                    "taxAmount": _decimal_to_float(tax),
                     "taxRatePercent": float(pos.ust_satz_prozent),
                     "categoryId": DEFAULT_CATEGORY_ID,
                 }
             )
+            net_total += net
+            tax_total += tax
+
+        gross_total = _quantize(net_total + tax_total)
 
         return {
             "type": "purchaseinvoice",
             "voucherNumber": invoice.rechnungsnummer,
             "voucherDate": _to_lexware_datetime(invoice.rechnungsdatum),
             "dueDate": _to_lexware_datetime(invoice.faelligkeitsdatum),
-            "totalGrossAmount": _q2(invoice.summe_brutto),
-            "totalTaxAmount": _q2(invoice.summe_ust),
+            "totalGrossAmount": _decimal_to_float(gross_total),
+            "totalTaxAmount": _decimal_to_float(tax_total),
             "taxType": "net",
             "useCollectiveContact": False,
             "contactId": contact_id,
@@ -457,8 +473,27 @@ def _company_field(contact: dict[str, Any], field: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
+_CENT = Decimal("0.01")
+
+
+def _quantize(value: Decimal) -> Decimal:
+    """Round a money amount to 2 decimals with ROUND_HALF_UP.
+
+    Lexware rejects sums that disagree with item-level rounding by ≥0.01.
+    Keeping the result as ``Decimal`` lets callers add several quantized
+    values without re-introducing binary-float drift before the JSON cast.
+    """
+    return value.quantize(_CENT, rounding=ROUND_HALF_UP)
+
+
+def _decimal_to_float(value: Decimal) -> float:
+    """Convert a quantized Decimal to ``float`` for JSON serialization."""
+    return float(value)
+
+
 def _q2(value: Decimal) -> float:
-    return float(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    """Backwards-compatible helper retained for any external caller."""
+    return _decimal_to_float(_quantize(value))
 
 
 def _to_lexware_datetime(value: date | None) -> str | None:

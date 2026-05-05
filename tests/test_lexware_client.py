@@ -363,6 +363,160 @@ class TestVoucherUpload:
         assert result.file_attached is False
 
 
+class TestVoucherPayload:
+    """Direct tests on _build_voucher_payload — no HTTP."""
+
+    @staticmethod
+    def _payload(positionen: list[Position], **inv_overrides) -> dict:
+        from src.lexware_client import LexwareClient as _LX
+
+        inv = _invoice()
+        inv.positionen = positionen
+        # Extractor totals are intentionally wrong here — payload must
+        # ignore them and derive from items.
+        inv.summe_netto = inv_overrides.get("summe_netto", Decimal("0"))
+        inv.summe_ust = inv_overrides.get("summe_ust", Decimal("0"))
+        inv.summe_brutto = inv_overrides.get("summe_brutto", Decimal("0"))
+        return _LX._build_voucher_payload(inv, contact_id="c-x")
+
+    @staticmethod
+    def _items_consistent(payload: dict) -> None:
+        items = payload["voucherItems"]
+        net_sum = sum(Decimal(str(i["amount"])) for i in items)
+        tax_sum = sum(Decimal(str(i["taxAmount"])) for i in items)
+        assert Decimal(str(payload["totalTaxAmount"])) == tax_sum
+        assert Decimal(str(payload["totalGrossAmount"])) == net_sum + tax_sum
+
+    def test_totals_derived_from_items_not_extractor(self) -> None:
+        positionen = [
+            Position(
+                pos_nummer=1,
+                beschreibung="A",
+                menge=Decimal("1"),
+                einzelpreis_netto=Decimal("100.00"),
+                gesamtpreis_netto=Decimal("100.00"),
+                ust_satz_prozent=Decimal("19"),
+            )
+        ]
+        # Extractor says 999/999/999 — payload must ignore.
+        body = self._payload(
+            positionen,
+            summe_netto=Decimal("999"),
+            summe_ust=Decimal("999"),
+            summe_brutto=Decimal("999"),
+        )
+        assert body["totalTaxAmount"] == 19.00
+        assert body["totalGrossAmount"] == 119.00
+
+    def test_rounding_half_up_at_two_decimals(self) -> None:
+        # 33.335 must round to 33.34 (HALF_UP, not banker's).
+        positionen = [
+            Position(
+                pos_nummer=1,
+                beschreibung="A",
+                menge=Decimal("1"),
+                einzelpreis_netto=Decimal("33.335"),
+                gesamtpreis_netto=Decimal("33.335"),
+                ust_satz_prozent=Decimal("19"),
+            )
+        ]
+        body = self._payload(positionen)
+        assert body["voucherItems"][0]["amount"] == 33.34
+        # 33.335 * 0.19 = 6.33365 → 6.33
+        assert body["voucherItems"][0]["taxAmount"] == 6.33
+        self._items_consistent(body)
+
+    def test_multi_vat_rates_consistent_totals(self) -> None:
+        # 7% + 19% mixed — common edge case (food + non-food).
+        positionen = [
+            Position(
+                pos_nummer=1,
+                beschreibung="Books",
+                menge=Decimal("1"),
+                einzelpreis_netto=Decimal("50.00"),
+                gesamtpreis_netto=Decimal("50.00"),
+                ust_satz_prozent=Decimal("7"),
+            ),
+            Position(
+                pos_nummer=2,
+                beschreibung="Tools",
+                menge=Decimal("1"),
+                einzelpreis_netto=Decimal("100.00"),
+                gesamtpreis_netto=Decimal("100.00"),
+                ust_satz_prozent=Decimal("19"),
+            ),
+        ]
+        body = self._payload(positionen)
+        assert body["voucherItems"][0]["taxRatePercent"] == 7.0
+        assert body["voucherItems"][1]["taxRatePercent"] == 19.0
+        assert body["totalTaxAmount"] == 3.50 + 19.00
+        assert body["totalGrossAmount"] == 50.00 + 100.00 + 22.50
+        self._items_consistent(body)
+
+    def test_zero_vat_reverse_charge(self) -> None:
+        # §13b reverse-charge: 0% VAT.
+        positionen = [
+            Position(
+                pos_nummer=1,
+                beschreibung="Bauleistung §13b",
+                menge=Decimal("1"),
+                einzelpreis_netto=Decimal("1234.56"),
+                gesamtpreis_netto=Decimal("1234.56"),
+                ust_satz_prozent=Decimal("0"),
+            )
+        ]
+        body = self._payload(positionen)
+        assert body["voucherItems"][0]["taxRatePercent"] == 0.0
+        assert body["voucherItems"][0]["taxAmount"] == 0.00
+        assert body["totalTaxAmount"] == 0.00
+        assert body["totalGrossAmount"] == 1234.56
+
+    def test_negative_line_item_preserves_sign(self) -> None:
+        # Refund/credit line within an otherwise-positive purchaseinvoice.
+        positionen = [
+            Position(
+                pos_nummer=1,
+                beschreibung="Service",
+                menge=Decimal("1"),
+                einzelpreis_netto=Decimal("100.00"),
+                gesamtpreis_netto=Decimal("100.00"),
+                ust_satz_prozent=Decimal("19"),
+            ),
+            Position(
+                pos_nummer=2,
+                beschreibung="Refund",
+                menge=Decimal("1"),
+                einzelpreis_netto=Decimal("-12.00"),
+                gesamtpreis_netto=Decimal("-12.00"),
+                ust_satz_prozent=Decimal("19"),
+            ),
+        ]
+        body = self._payload(positionen)
+        assert body["voucherItems"][1]["amount"] == -12.00
+        assert body["voucherItems"][1]["taxAmount"] == -2.28
+        # Totals must still net out correctly.
+        self._items_consistent(body)
+        assert body["totalGrossAmount"] == (100.00 + 19.00) + (-12.00 + -2.28)
+
+    def test_many_items_sum_matches_to_the_cent(self) -> None:
+        # Worst-case rounding: many items with sub-cent residuals.
+        positionen = [
+            Position(
+                pos_nummer=i,
+                beschreibung=f"Item {i}",
+                menge=Decimal("1"),
+                einzelpreis_netto=Decimal("0.01"),
+                gesamtpreis_netto=Decimal("0.01"),
+                ust_satz_prozent=Decimal("19"),
+            )
+            for i in range(1, 101)
+        ]
+        body = self._payload(positionen)
+        # Each item: tax = 0.01 * 0.19 = 0.0019 → 0.00
+        # Sum tax = 0.00 (NOT 0.19) — totals must mirror what we send.
+        self._items_consistent(body)
+
+
 class TestRateLimit:
     def test_rate_limiter_throttles_below_limit(self) -> None:
         from src.lexware_client import _RateLimiter
