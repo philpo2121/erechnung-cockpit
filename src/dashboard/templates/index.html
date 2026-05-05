@@ -2,59 +2,87 @@
 {% block title %}Dashboard · Gamma Automations{% endblock %}
 
 {% block content %}
-<div class="mb-8">
-  <h1 class="text-2xl font-semibold tracking-tight text-slate-900">Eingangsrechnungen</h1>
-  <p class="mt-1 text-sm text-slate-500">
-    Echtzeit-Status der automatisierten Verarbeitung. Aktualisiert sich alle 3 Sekunden.
-  </p>
-</div>
 
-<section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-  <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
-    <div class="text-xs font-medium uppercase tracking-wide text-slate-500">Heute verarbeitet</div>
-    <div id="stat-total" class="mt-2 text-3xl font-semibold text-slate-900"><span class="inline-block h-7 w-16 animate-pulse rounded bg-slate-200 align-middle"></span></div>
+{# ─── Hero ─────────────────────────────────────────────────────────────────── #}
+<section class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+  <div>
+    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-indigo-600">Live-Übersicht</p>
+    <h1 class="mt-1.5 text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">Eingangsrechnungen</h1>
+    <p id="hero-sub" class="mt-2 text-sm text-slate-500"></p>
   </div>
-  <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
-    <div class="text-xs font-medium uppercase tracking-wide text-slate-500">Erfolgsrate</div>
-    <div id="stat-success" class="mt-2 text-3xl font-semibold text-slate-900"><span class="inline-block h-7 w-16 animate-pulse rounded bg-slate-200 align-middle"></span></div>
-  </div>
-  <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
-    <div class="text-xs font-medium uppercase tracking-wide text-slate-500">Fehler</div>
-    <div id="stat-failed" class="mt-2 text-3xl font-semibold text-slate-400"><span class="inline-block h-7 w-16 animate-pulse rounded bg-slate-200 align-middle"></span></div>
-  </div>
-  <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
-    <div class="text-xs font-medium uppercase tracking-wide text-slate-500">API-Kosten heute</div>
-    <div id="stat-cost" class="mt-2 text-3xl font-semibold text-slate-900"><span class="inline-block h-7 w-16 animate-pulse rounded bg-slate-200 align-middle"></span></div>
+  <div id="hero-last-job" class="flex shrink-0 items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm">
+    <span class="relative flex h-2.5 w-2.5">
+      <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60"></span>
+      <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
+    </span>
+    <div class="leading-tight">
+      <div class="text-xs uppercase tracking-wide text-slate-400">Letzter Job</div>
+      <div id="hero-last-job-text" class="font-medium text-slate-700">—</div>
+    </div>
   </div>
 </section>
 
-<section class="mt-10">
-  <div class="flex items-center justify-between">
-    <h2 class="text-base font-semibold tracking-tight text-slate-900">Letzte Jobs</h2>
+{# ─── Stats ─────────────────────────────────────────────────────────────────── #}
+<section class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  {% set tiles = [
+    ('total',   'Heute verarbeitet', 'inbox',     'indigo'),
+    ('success', 'Erfolgsrate',       'check',     'emerald'),
+    ('failed',  'Fehler',            'alert',     'rose'),
+    ('cost',    'API-Kosten heute',  'banknote',  'violet'),
+  ] %}
+  {% for key, label, icon, color in tiles %}
+  <div class="group rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
+    <div class="flex items-start justify-between">
+      <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-{{ color }}-50 text-{{ color }}-600 ring-1 ring-inset ring-{{ color }}-100">
+        {% if icon == 'inbox' %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" class="h-5 w-5"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 13.5h3.86a2.25 2.25 0 0 1 2.012 1.244l.256.512a2.25 2.25 0 0 0 2.013 1.244h3.218a2.25 2.25 0 0 0 2.013-1.244l.256-.512a2.25 2.25 0 0 1 2.013-1.244h3.859m-19.5.338v3.412c0 1.243 1.007 2.25 2.25 2.25h15c1.243 0 2.25-1.007 2.25-2.25v-3.412M3 13.5l1.83-7.31A2.25 2.25 0 0 1 7.014 4.5h9.972a2.25 2.25 0 0 1 2.183 1.69L21 13.5"/></svg>
+        {% elif icon == 'check' %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" class="h-5 w-5"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg>
+        {% elif icon == 'alert' %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" class="h-5 w-5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z"/></svg>
+        {% else %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" class="h-5 w-5"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V12Zm-12 0h.008v.008H6V12Z"/></svg>
+        {% endif %}
+      </div>
+      <svg id="spark-{{ key }}" class="h-8 w-20 text-{{ color }}-500" viewBox="0 0 80 32" preserveAspectRatio="none" aria-hidden="true">
+        <polyline fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points=""></polyline>
+      </svg>
+    </div>
+    <div class="mt-4 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{{ label }}</div>
+    <div id="stat-{{ key }}" class="mt-1 text-3xl font-semibold tabular-nums text-slate-900">
+      <span class="inline-block h-7 w-20 animate-pulse rounded bg-slate-100 align-middle"></span>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+
+{# ─── Job table ────────────────────────────────────────────────────────────── #}
+<section class="mt-12">
+  <div class="flex items-end justify-between">
+    <div>
+      <h2 class="text-lg font-semibold tracking-tight text-slate-900">Letzte Jobs</h2>
+      <p class="mt-0.5 text-xs text-slate-500">Klick auf eine Zeile für Details.</p>
+    </div>
     <span id="last-update" class="text-xs text-slate-400"></span>
   </div>
 
-  <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+  <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
     <table class="min-w-full divide-y divide-slate-200">
-      <thead class="bg-slate-50">
-        <tr class="text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-          <th class="px-4 py-3">Datei</th>
-          <th class="px-4 py-3">Status</th>
-          <th class="hidden px-4 py-3 md:table-cell">Lieferant</th>
-          <th class="hidden px-4 py-3 sm:table-cell">Brutto</th>
-          <th class="hidden px-4 py-3 lg:table-cell">Erstellt</th>
-          <th class="px-4 py-3"></th>
+      <thead class="bg-slate-50/60">
+        <tr class="text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          <th class="px-5 py-3">Datei</th>
+          <th class="px-5 py-3">Status</th>
+          <th class="hidden px-5 py-3 md:table-cell">Lieferant</th>
+          <th class="hidden px-5 py-3 text-right sm:table-cell">Brutto</th>
+          <th class="hidden px-5 py-3 lg:table-cell">Bearbeitet</th>
+          <th class="px-5 py-3"></th>
         </tr>
       </thead>
       <tbody id="jobs-tbody" class="divide-y divide-slate-100 bg-white text-sm">
         {% for _ in range(4) %}
         <tr class="animate-pulse">
-          <td class="px-4 py-3.5"><div class="h-3.5 w-40 rounded bg-slate-200"></div></td>
-          <td class="px-4 py-3.5"><div class="h-5 w-20 rounded-full bg-slate-200"></div></td>
-          <td class="hidden px-4 py-3.5 md:table-cell"><div class="h-3.5 w-32 rounded bg-slate-200"></div></td>
-          <td class="hidden px-4 py-3.5 sm:table-cell"><div class="h-3.5 w-16 rounded bg-slate-200"></div></td>
-          <td class="hidden px-4 py-3.5 lg:table-cell"><div class="h-3.5 w-20 rounded bg-slate-200"></div></td>
-          <td class="px-4 py-3.5 text-right"><div class="ml-auto h-3.5 w-12 rounded bg-slate-200"></div></td>
+          <td class="px-5 py-4"><div class="flex items-center gap-3"><div class="h-8 w-8 rounded-lg bg-slate-100"></div><div class="h-3.5 w-44 rounded bg-slate-100"></div></div></td>
+          <td class="px-5 py-4"><div class="h-5 w-20 rounded-full bg-slate-100"></div></td>
+          <td class="hidden px-5 py-4 md:table-cell"><div class="h-3.5 w-32 rounded bg-slate-100"></div></td>
+          <td class="hidden px-5 py-4 sm:table-cell"><div class="ml-auto h-3.5 w-16 rounded bg-slate-100"></div></td>
+          <td class="hidden px-5 py-4 lg:table-cell"><div class="h-3.5 w-20 rounded bg-slate-100"></div></td>
+          <td class="px-5 py-4 text-right"><div class="ml-auto h-3.5 w-10 rounded bg-slate-100"></div></td>
         </tr>
         {% endfor %}
       </tbody>
@@ -64,24 +92,41 @@
 
 <script>
   const STATUS_BADGE = {
-    pending:   "bg-yellow-50 text-yellow-800 ring-yellow-600/20",
-    running:   "bg-sky-50 text-sky-800 ring-sky-600/20",
-    completed: "bg-emerald-50 text-emerald-800 ring-emerald-600/20",
-    failed:    "bg-rose-50 text-rose-800 ring-rose-600/20",
-    duplicate: "bg-slate-50 text-slate-700 ring-slate-500/20",
+    pending:   { cls: "bg-yellow-50 text-yellow-800 ring-yellow-600/20",   dot: "bg-yellow-500" },
+    running:   { cls: "bg-sky-50 text-sky-800 ring-sky-600/20",            dot: "bg-sky-500 animate-pulse" },
+    completed: { cls: "bg-emerald-50 text-emerald-800 ring-emerald-600/20",dot: "bg-emerald-500" },
+    failed:    { cls: "bg-rose-50 text-rose-800 ring-rose-600/20",         dot: "bg-rose-500" },
+    duplicate: { cls: "bg-slate-50 text-slate-700 ring-slate-500/20",      dot: "bg-slate-400" },
   };
 
-  function fmtTime(iso) {
+  const FILE_ICON_PDF = '<svg viewBox="0 0 24 24" class="h-5 w-5 text-rose-500" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm-1 7V3.5L18.5 9H13Z" opacity=".15"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6"/><text x="7" y="17" font-size="6" font-weight="700" fill="currentColor">PDF</text></svg>';
+  const FILE_ICON_XML = '<svg viewBox="0 0 24 24" class="h-5 w-5 text-indigo-500" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm-1 7V3.5L18.5 9H13Z" opacity=".15"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6"/><text x="7" y="17" font-size="6" font-weight="700" fill="currentColor">XML</text></svg>';
+  const FILE_ICON_IMG = '<svg viewBox="0 0 24 24" class="h-5 w-5 text-amber-500" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg>';
+  const FILE_ICON_OTHER = '<svg viewBox="0 0 24 24" class="h-5 w-5 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6"/></svg>';
+
+  function fileIcon(name) {
+    const ext = (name || "").split(".").pop().toLowerCase();
+    if (ext === "pdf") return FILE_ICON_PDF;
+    if (ext === "xml") return FILE_ICON_XML;
+    if (["jpg","jpeg","png","tif","tiff","webp"].includes(ext)) return FILE_ICON_IMG;
+    return FILE_ICON_OTHER;
+  }
+
+  function relativeTime(iso) {
     if (!iso) return "—";
-    const d = new Date(iso);
-    return d.toLocaleString("de-DE", {
-      day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
-    });
+    const diff = (Date.now() - new Date(iso).getTime()) / 1000;
+    if (diff < 30) return "gerade eben";
+    if (diff < 60) return `vor ${Math.floor(diff)} s`;
+    if (diff < 3600) return `vor ${Math.floor(diff / 60)} Min`;
+    if (diff < 86400) return `vor ${Math.floor(diff / 3600)} h`;
+    return `vor ${Math.floor(diff / 86400)} Tagen`;
   }
 
   function statusBadge(s) {
-    const cls = STATUS_BADGE[s] || "bg-slate-50 text-slate-700 ring-slate-500/20";
-    return `<span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${cls}">${s}</span>`;
+    const cfg = STATUS_BADGE[s] || STATUS_BADGE.duplicate;
+    return `<span class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${cfg.cls}">
+              <span class="inline-block h-1.5 w-1.5 rounded-full ${cfg.dot}"></span>${s}
+            </span>`;
   }
 
   function brutto(p) {
@@ -94,49 +139,87 @@
     return p.invoice_data.lieferant.adresse.name;
   }
 
+  // Sparkline buffers — 12 mock points per metric, updated each refresh.
+  const sparkBuf = { total: [], success: [], failed: [], cost: [] };
+  function pushSpark(key, value) {
+    const buf = sparkBuf[key];
+    buf.push(value);
+    if (buf.length > 12) buf.shift();
+    while (buf.length < 12) buf.unshift(value);
+    const max = Math.max(...buf, 1);
+    const pts = buf.map((v, i) => `${(i / (buf.length - 1)) * 80},${28 - (v / max) * 24}`).join(" ");
+    const poly = document.querySelector(`#spark-${key} polyline`);
+    if (poly) poly.setAttribute("points", pts);
+  }
+
   async function refresh() {
     try {
-      const [statsR, jobsR] = await Promise.all([
-        fetch("/stats"),
-        fetch("/jobs?limit=20"),
-      ]);
+      const [statsR, jobsR] = await Promise.all([fetch("/stats"), fetch("/jobs?limit=20")]);
       if (!statsR.ok || !jobsR.ok) throw new Error("API error");
       const stats = await statsR.json();
       const jobs = await jobsR.json();
 
-      document.getElementById("stat-total").textContent = stats.total ?? 0;
-      document.getElementById("stat-success").textContent =
-        ((stats.success_rate ?? 0) * 100).toFixed(0) + "%";
-
-      const failedEl = document.getElementById("stat-failed");
-      const failedCount = stats.failed ?? 0;
-      failedEl.textContent = failedCount;
-      failedEl.classList.toggle("text-rose-600", failedCount > 0);
-      failedEl.classList.toggle("text-slate-400", failedCount === 0);
-
+      const total = stats.total ?? 0;
+      const success = ((stats.success_rate ?? 0) * 100);
+      const failed = stats.failed ?? 0;
       const eur = parseFloat(stats.api_cost_eur_today ?? "0");
       const usd = parseFloat(stats.api_cost_usd_today ?? "0");
+
+      document.getElementById("stat-total").textContent = total;
+      document.getElementById("stat-success").textContent = success.toFixed(0) + "%";
+      const failedEl = document.getElementById("stat-failed");
+      failedEl.textContent = failed;
+      failedEl.classList.toggle("text-rose-600", failed > 0);
+      failedEl.classList.toggle("text-slate-900", failed === 0);
       const costEl = document.getElementById("stat-cost");
       costEl.textContent = "€" + eur.toFixed(2);
       costEl.title = "≈ $" + usd.toFixed(2);
+
+      pushSpark("total",   total);
+      pushSpark("success", success);
+      pushSpark("failed",  failed);
+      pushSpark("cost",    eur);
+
       document.getElementById("last-update").textContent =
-        "Letztes Update " + new Date().toLocaleTimeString("de-DE");
+        "Live · " + new Date().toLocaleTimeString("de-DE");
       document.getElementById("api-pulse").classList.remove("hidden");
+
+      // Hero "last job" indicator
+      const lastJobEl = document.getElementById("hero-last-job-text");
+      if (jobs.length) {
+        lastJobEl.textContent = relativeTime(jobs[0].created_at);
+      } else {
+        lastJobEl.textContent = "noch keiner";
+      }
+      const sub = document.getElementById("hero-sub");
+      const today = new Date().toLocaleDateString("de-DE", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
+      sub.textContent = `${today} · ${total} Belege heute · ${success.toFixed(0)}% Erfolgsrate`;
 
       const tbody = document.getElementById("jobs-tbody");
       if (!jobs.length) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-16 text-center text-slate-400 italic">Noch keine Jobs. Lade eine Rechnung hoch oder lege eine Datei in den Inbox-Ordner.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-20 text-center text-slate-400 italic">Noch keine Jobs. Lade eine Rechnung hoch oder lege eine Datei in den Inbox-Ordner.</td></tr>`;
         return;
       }
       tbody.innerHTML = jobs.map(j => `
-        <tr class="cursor-pointer transition-colors hover:bg-indigo-50/40" onclick="location.href='/jobs/${j.id}/view'">
-          <td class="px-4 py-3 font-medium text-slate-900 truncate max-w-[12rem] sm:max-w-[18rem]">${j.file_name}</td>
-          <td class="px-4 py-3">${statusBadge(j.status)}</td>
-          <td class="hidden px-4 py-3 text-slate-700 truncate max-w-[16rem] md:table-cell">${lieferant(j.pipeline_result_json)}</td>
-          <td class="hidden px-4 py-3 text-slate-700 tabular-nums sm:table-cell">${brutto(j.pipeline_result_json)}</td>
-          <td class="hidden px-4 py-3 text-slate-500 lg:table-cell">${fmtTime(j.created_at)}</td>
-          <td class="px-4 py-3 text-right">
-            <a href="/jobs/${j.id}/view" onclick="event.stopPropagation()" class="text-indigo-600 hover:text-indigo-700 text-xs font-medium">Details →</a>
+        <tr class="cursor-pointer transition-colors hover:bg-slate-50/70" onclick="location.href='/jobs/${j.id}/view'">
+          <td class="px-5 py-3.5">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-50 ring-1 ring-inset ring-slate-200/70">${fileIcon(j.file_name)}</span>
+              <div class="min-w-0">
+                <div class="truncate font-medium text-slate-900">${j.file_name}</div>
+                <div class="truncate text-xs text-slate-400 md:hidden">${lieferant(j.pipeline_result_json)}</div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-3.5">${statusBadge(j.status)}</td>
+          <td class="hidden px-5 py-3.5 text-slate-700 md:table-cell"><span class="block truncate max-w-[18rem]">${lieferant(j.pipeline_result_json)}</span></td>
+          <td class="hidden px-5 py-3.5 text-right font-mono tabular-nums text-slate-900 sm:table-cell">${brutto(j.pipeline_result_json)}</td>
+          <td class="hidden px-5 py-3.5 text-slate-500 lg:table-cell">${relativeTime(j.created_at)}</td>
+          <td class="px-5 py-3.5 text-right">
+            <a href="/jobs/${j.id}/view" onclick="event.stopPropagation()" class="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-800">
+              Details
+              <svg viewBox="0 0 20 20" fill="currentColor" class="h-3 w-3"><path d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.168 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z"/></svg>
+            </a>
           </td>
         </tr>
       `).join("");
