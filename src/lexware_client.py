@@ -39,10 +39,11 @@ from src.models import InvoiceData, Lieferant
 logger = structlog.get_logger(__name__)
 
 
-# Standard Lexware posting category for "Wareneingang / Einkauf 19% USt".
+# Standard Lexware posting category "Wareneinkauf" (type=outgo). Required for
+# purchaseinvoice — Lexware rejects income categories with non_outgo_posting_category.
 # Real-world deployments override this per supplier; the default lets the demo
 # round-trip without a manual step.
-DEFAULT_CATEGORY_ID = "8f8664a8-fd86-11e1-a21f-0800200c9a66"
+DEFAULT_CATEGORY_ID = "97938aa5-c5a7-4d31-bdac-a19209ba432e"
 PERMALINK_BASE = "https://app.lexware.de/permalink/vouchers/view"
 
 _RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504}
