@@ -42,6 +42,7 @@ from fastapi.templating import Jinja2Templates
 
 from src.config import Settings, get_settings
 from src.cost_tracker import CostTracker
+from src.dashboard.format import humanize_stages
 from src.job_store import JobStatus, JobStore
 from src.logging_setup import configure_logging
 from src.pipeline import ProcessInvoicePipeline
@@ -128,8 +129,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         job = await store.get(job_id)
         if job is None:
             raise HTTPException(status_code=404, detail="job not found")
+        job_data = job.model_dump(mode="json")
         return templates.TemplateResponse(
-            request, "job_detail.html", {"job": job.model_dump(mode="json")}
+            request,
+            "job_detail.html",
+            {
+                "job": job_data,
+                "human_stages": humanize_stages(job_data.get("pipeline_result_json")),
+            },
         )
 
     # ─── JSON ──────────────────────────────────────────────────────────────────
