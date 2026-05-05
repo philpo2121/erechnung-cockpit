@@ -6,113 +6,184 @@
 {% set inv = pr.get('invoice_data') %}
 {% set val = pr.get('validation_result') %}
 {% set plaus = pr.get('plausibility_result') %}
-{% set stages = pr.get('stages', []) %}
 
-<a href="/" class="inline-flex items-center text-sm text-slate-500 hover:text-slate-700">
-  ← Zurück zum Dashboard
+{# ─── Header ─────────────────────────────────────────────────────────────── #}
+<a href="/" class="group inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm transition-all hover:border-slate-300 hover:text-slate-900 hover:shadow">
+  <svg viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5"><path d="M12.79 5.23a.75.75 0 0 1-.02 1.06L8.832 10l3.938 3.71a.75.75 0 1 1-1.04 1.08l-4.5-4.25a.75.75 0 0 1 0-1.08l4.5-4.25a.75.75 0 0 1 1.06.02Z"/></svg>
+  Zurück zum Dashboard
 </a>
 
-<div class="mt-3 flex items-start justify-between gap-4">
+<header class="mt-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
   <div class="min-w-0">
-    <h1 class="truncate text-2xl font-semibold tracking-tight text-slate-900">{{ job.file_name }}</h1>
-    <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-      <span class="font-mono">{{ job.id }}</span>
-      <span>·</span>
+    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-indigo-600">Job-Detail</p>
+    <h1 class="mt-1 truncate text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">{{ job.file_name }}</h1>
+    <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+      <span class="font-mono">{{ job.id[:8] }}…</span>
+      <span class="h-1 w-1 rounded-full bg-slate-300"></span>
       <span>SHA-256 <span class="font-mono">{{ job.file_hash[:16] }}…</span></span>
     </div>
   </div>
-  <span class="inline-flex shrink-0 items-center rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset
+  <span class="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full px-3 py-1 text-xs font-medium ring-1 ring-inset
     {% if job.status == 'completed' %}bg-emerald-50 text-emerald-800 ring-emerald-600/20
     {% elif job.status == 'failed' %}bg-rose-50 text-rose-800 ring-rose-600/20
     {% elif job.status == 'running' %}bg-sky-50 text-sky-800 ring-sky-600/20
     {% elif job.status == 'pending' %}bg-yellow-50 text-yellow-800 ring-yellow-600/20
     {% elif job.status == 'duplicate' %}bg-slate-50 text-slate-700 ring-slate-500/20
     {% else %}bg-slate-50 text-slate-700 ring-slate-500/20{% endif %}">
+    {% if job.status == 'completed' %}<svg viewBox="0 0 20 20" fill="currentColor" class="h-3 w-3"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.236 4.45L7.53 9.97a.75.75 0 0 0-1.06 1.06l2.5 2.5a.75.75 0 0 0 1.137-.089l3.75-5.25Z" clip-rule="evenodd"/></svg>
+    {% elif job.status == 'failed' %}<svg viewBox="0 0 20 20" fill="currentColor" class="h-3 w-3"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM8.28 7.22a.75.75 0 0 0-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 1 0 1.06 1.06L10 11.06l1.72 1.72a.75.75 0 1 0 1.06-1.06L11.06 10l1.72-1.72a.75.75 0 0 0-1.06-1.06L10 8.94 8.28 7.22Z" clip-rule="evenodd"/></svg>
+    {% else %}<svg viewBox="0 0 20 20" fill="currentColor" class="h-3 w-3"><circle cx="10" cy="10" r="8"/></svg>{% endif %}
     {{ job.status }}
   </span>
-</div>
+</header>
 
 {% if pr.get('requires_human_review') %}
-<div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-  ⚠️ Diese Rechnung wurde wegen niedriger Confidence für manuelle Prüfung markiert.
+<div class="mt-4 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" class="mt-0.5 h-5 w-5 shrink-0 text-amber-600"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008v-.008H12v.008Zm-7.748-1.41 6.857-12.143a1.5 1.5 0 0 1 2.61 0l6.857 12.143A1.5 1.5 0 0 1 19.357 18H5.143a1.5 1.5 0 0 1-1.39-1.91Z"/></svg>
+  <div>
+    <div class="font-medium">Manuelle Prüfung empfohlen</div>
+    <div class="text-xs text-amber-800/80">Confidence der KI-Erkennung liegt unter dem Schwellwert. Die Buchhaltung sollte vor der Freigabe einen Blick darauf werfen.</div>
+  </div>
 </div>
 {% endif %}
 
 <div class="mt-8 grid gap-8 lg:grid-cols-3">
 
-  <!-- Stages timeline -->
+  {# ─── Pipeline ──────────────────────────────────────────────────────────── #}
   <section class="lg:col-span-1">
-    <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-500">Pipeline</h2>
-    <ol class="relative mt-3 space-y-3 border-l border-slate-200 pl-5">
+    <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Pipeline</h2>
+    <ol class="relative mt-3 space-y-3">
+      <span aria-hidden="true" class="absolute left-2 top-3 bottom-3 w-px bg-gradient-to-b from-slate-200 via-slate-200 to-transparent"></span>
       {% for s in human_stages %}
-      <li class="relative">
-        <span class="absolute -left-[26px] flex h-4 w-4 items-center justify-center rounded-full border-2 border-white shadow
-          {% if s.success %}bg-emerald-500{% else %}bg-rose-500{% endif %}"></span>
-        <div class="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+      <li class="relative pl-7 stage-item" style="animation-delay: {{ loop.index0 * 60 }}ms">
+        <span class="absolute left-0 top-3 flex h-4 w-4 items-center justify-center rounded-full ring-4 ring-slate-50
+          {% if s.success %}bg-emerald-500{% else %}bg-rose-500{% endif %}">
+          {% if s.success %}<svg viewBox="0 0 20 20" fill="white" class="h-2.5 w-2.5"><path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z" clip-rule="evenodd"/></svg>
+          {% else %}<svg viewBox="0 0 20 20" fill="white" class="h-2.5 w-2.5"><path d="M6.225 4.811a1 1 0 0 1 1.414 0L10 7.172l2.361-2.36a1 1 0 1 1 1.414 1.414L11.414 8.586l2.361 2.36a1 1 0 1 1-1.414 1.415L10 10l-2.361 2.36a1 1 0 1 1-1.414-1.414l2.36-2.361-2.36-2.36a1 1 0 0 1 0-1.415Z"/></svg>{% endif %}
+        </span>
+        <div class="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm transition-shadow hover:shadow-md">
           <div class="flex items-center justify-between gap-2">
             <span class="font-medium text-slate-900">{{ s.title }}</span>
-            <span class="text-xs text-slate-400 tabular-nums">{{ s.duration }}</span>
+            <span class="text-[11px] text-slate-400 tabular-nums">{{ s.duration }}</span>
           </div>
-          <div class="mt-1 text-xs {% if s.success %}text-slate-500{% else %}text-rose-600{% endif %}">
+          <div class="mt-1 text-xs leading-relaxed {% if s.success %}text-slate-500{% else %}text-rose-600{% endif %}">
             {{ s.subtext }}
           </div>
+          {% if s.raw_summary %}
+          <details class="mt-2 group">
+            <summary class="cursor-pointer text-[10px] font-medium uppercase tracking-wider text-slate-400 hover:text-slate-600">Technisch</summary>
+            <pre class="mt-1.5 overflow-x-auto rounded bg-slate-50 px-2 py-1.5 font-mono text-[11px] text-slate-600">{{ s.raw_summary }}</pre>
+          </details>
+          {% endif %}
         </div>
       </li>
       {% endfor %}
     </ol>
   </section>
 
-  <!-- Invoice + validation -->
+  {# ─── Right column ──────────────────────────────────────────────────────── #}
   <section class="lg:col-span-2 space-y-8">
 
     {% if inv %}
+    {# Lieferant card #}
     <div>
-      <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-500">Rechnungsdaten</h2>
-      <dl class="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-2">
-        <div><dt class="text-xs text-slate-500">Rechnungsnummer</dt><dd class="font-medium">{{ inv.rechnungsnummer }}</dd></div>
-        <div><dt class="text-xs text-slate-500">Rechnungsdatum</dt><dd class="font-medium">{{ inv.rechnungsdatum }}</dd></div>
-        <div><dt class="text-xs text-slate-500">Fälligkeit</dt><dd class="font-medium">{{ inv.faelligkeitsdatum or '—' }}</dd></div>
-        <div><dt class="text-xs text-slate-500">Währung</dt><dd class="font-medium">{{ inv.waehrung }}</dd></div>
-
-        <div class="sm:col-span-2 mt-2 border-t border-slate-100 pt-3">
-          <dt class="text-xs text-slate-500">Lieferant</dt>
-          <dd class="font-medium">{{ inv.lieferant.adresse.name }}</dd>
-          <dd class="text-xs text-slate-500">
-            {% if inv.lieferant.adresse.strasse %}{{ inv.lieferant.adresse.strasse }} ·{% endif %}
-            {% if inv.lieferant.adresse.plz %}{{ inv.lieferant.adresse.plz }}{% endif %}
-            {% if inv.lieferant.adresse.ort %}{{ inv.lieferant.adresse.ort }}{% endif %}
-            {% if inv.lieferant.adresse.land_iso %}· {{ inv.lieferant.adresse.land_iso }}{% endif %}
-          </dd>
-          {% if inv.lieferant.ust_id %}<dd class="text-xs text-slate-500 mt-1">USt-ID: <span class="font-mono">{{ inv.lieferant.ust_id }}</span></dd>{% endif %}
-          {% if inv.lieferant.iban %}<dd class="text-xs text-slate-500">IBAN: <span class="font-mono">{{ inv.lieferant.iban }}</span></dd>{% endif %}
+      <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Lieferant</h2>
+      <div class="mt-3 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div class="flex items-start justify-between gap-4">
+          <div class="min-w-0">
+            <div class="text-lg font-semibold tracking-tight text-slate-900">{{ inv.lieferant.adresse.name }}</div>
+            <div class="mt-0.5 text-sm text-slate-500">
+              {% if inv.lieferant.adresse.strasse %}{{ inv.lieferant.adresse.strasse }} ·{% endif %}
+              {% if inv.lieferant.adresse.plz %}{{ inv.lieferant.adresse.plz }}{% endif %}
+              {% if inv.lieferant.adresse.ort %}{{ inv.lieferant.adresse.ort }}{% endif %}
+              {% if inv.lieferant.adresse.land_iso %}· {{ inv.lieferant.adresse.land_iso }}{% endif %}
+            </div>
+          </div>
+          <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-slate-600 ring-1 ring-inset ring-slate-200">
+            {% if inv.extraction_method == 'xml_ubl' %}UBL
+            {% elif inv.extraction_method == 'xml_cii' %}CII
+            {% elif inv.extraction_method == 'vision' %}Vision · {{ '%.0f'|format(inv.extraction_confidence * 100) }}%
+            {% else %}{{ inv.extraction_method }}{% endif %}
+          </span>
         </div>
-
-        <div><dt class="text-xs text-slate-500">Netto</dt><dd class="font-semibold tabular-nums">{{ inv.summe_netto }} {{ inv.waehrung }}</dd></div>
-        <div><dt class="text-xs text-slate-500">USt</dt><dd class="font-semibold tabular-nums">{{ inv.summe_ust }} {{ inv.waehrung }}</dd></div>
-        <div class="sm:col-span-2"><dt class="text-xs text-slate-500">Brutto</dt><dd class="text-2xl font-semibold tabular-nums text-slate-900">{{ inv.summe_brutto }} {{ inv.waehrung }}</dd></div>
-        <div><dt class="text-xs text-slate-500">Quelle</dt><dd>{{ inv.extraction_method }} · Confidence {{ '%.2f'|format(inv.extraction_confidence) }}</dd></div>
-      </dl>
+        <div class="mt-4 flex flex-wrap gap-2">
+          {% if inv.lieferant.ust_id %}
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 ring-1 ring-inset ring-indigo-100">
+            <span class="text-indigo-400">USt-ID</span>
+            <span class="font-mono">{{ inv.lieferant.ust_id }}</span>
+          </span>
+          {% endif %}
+          {% if inv.lieferant.iban %}
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-violet-50 px-2.5 py-1 text-[11px] font-medium text-violet-700 ring-1 ring-inset ring-violet-100">
+            <span class="text-violet-400">IBAN</span>
+            <span class="font-mono">{{ inv.lieferant.iban }}</span>
+          </span>
+          {% endif %}
+        </div>
+      </div>
     </div>
 
+    {# Beträge / Display module #}
     <div>
-      <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-500">Positionen</h2>
+      <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Beträge</h2>
+      <div class="mt-3 rounded-xl border border-slate-200 bg-gradient-to-br from-white via-white to-indigo-50/30 p-6 shadow-sm">
+        <div class="flex items-baseline justify-between gap-4">
+          <div>
+            <div class="text-[11px] uppercase tracking-wider text-slate-400">Brutto</div>
+            <div class="mt-1 text-4xl font-semibold tracking-tight text-slate-900 tabular-nums">
+              {{ inv.summe_brutto }} <span class="text-2xl text-slate-400">{{ inv.waehrung }}</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-x-6 gap-y-1 text-right text-sm">
+            <div class="text-slate-400">Netto</div>
+            <div class="tabular-nums text-slate-700">{{ inv.summe_netto }}</div>
+            <div class="text-slate-400">USt</div>
+            <div class="tabular-nums text-slate-700">{{ inv.summe_ust }}</div>
+          </div>
+        </div>
+        <div class="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 text-sm sm:grid-cols-4">
+          <div><div class="text-[11px] uppercase tracking-wider text-slate-400">Nummer</div><div class="font-medium text-slate-700">{{ inv.rechnungsnummer }}</div></div>
+          <div><div class="text-[11px] uppercase tracking-wider text-slate-400">Datum</div><div class="font-medium text-slate-700">{{ inv.rechnungsdatum }}</div></div>
+          <div><div class="text-[11px] uppercase tracking-wider text-slate-400">Fälligkeit</div><div class="font-medium text-slate-700">{{ inv.faelligkeitsdatum or '—' }}</div></div>
+          <div><div class="text-[11px] uppercase tracking-wider text-slate-400">Währung</div><div class="font-medium text-slate-700">{{ inv.waehrung }}</div></div>
+        </div>
+      </div>
+    </div>
+
+    {# Positionen #}
+    <div>
+      <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Positionen</h2>
       <div class="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <table class="min-w-full divide-y divide-slate-200">
-          <thead class="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-            <tr><th class="px-4 py-2">#</th><th class="px-4 py-2">Beschreibung</th><th class="px-4 py-2 text-right">Menge</th><th class="px-4 py-2 text-right">Preis</th><th class="px-4 py-2 text-right">Summe</th><th class="px-4 py-2 text-right">USt</th></tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100 text-sm">
-            {% for p in inv.positionen %}
+          <thead class="bg-slate-50/60 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             <tr>
-              <td class="px-4 py-2 text-slate-500">{{ p.pos_nummer }}</td>
-              <td class="px-4 py-2">{{ p.beschreibung }}</td>
-              <td class="px-4 py-2 text-right tabular-nums">{{ p.menge }} {{ p.einheit or '' }}</td>
-              <td class="px-4 py-2 text-right tabular-nums">{{ p.einzelpreis_netto }}</td>
-              <td class="px-4 py-2 text-right tabular-nums font-medium">{{ p.gesamtpreis_netto }}</td>
-              <td class="px-4 py-2 text-right tabular-nums text-slate-500">{{ p.ust_satz_prozent }}%</td>
+              <th class="px-4 py-2.5 w-10">#</th>
+              <th class="px-4 py-2.5">Beschreibung</th>
+              <th class="px-4 py-2.5 text-right">Menge</th>
+              <th class="px-4 py-2.5 text-right">Preis</th>
+              <th class="px-4 py-2.5 text-right">Summe</th>
+              <th class="px-4 py-2.5 text-right">USt</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 bg-white text-sm">
+            {% for p in inv.positionen %}
+            <tr class="transition-colors hover:bg-slate-50/60">
+              <td class="px-4 py-3 text-slate-400 tabular-nums">{{ p.pos_nummer }}</td>
+              <td class="px-4 py-3 text-slate-800">{{ p.beschreibung }}</td>
+              <td class="px-4 py-3 text-right font-mono tabular-nums text-slate-600">{{ p.menge }} <span class="text-slate-400">{{ p.einheit or '' }}</span></td>
+              <td class="px-4 py-3 text-right font-mono tabular-nums text-slate-600">{{ p.einzelpreis_netto }}</td>
+              <td class="px-4 py-3 text-right font-mono tabular-nums font-semibold text-slate-900">{{ p.gesamtpreis_netto }}</td>
+              <td class="px-4 py-3 text-right text-slate-400 tabular-nums">{{ p.ust_satz_prozent }}%</td>
             </tr>
             {% endfor %}
           </tbody>
+          <tfoot class="bg-slate-50/60 text-sm">
+            <tr>
+              <td colspan="4" class="px-4 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500">Summe netto</td>
+              <td class="px-4 py-3 text-right font-mono tabular-nums font-semibold text-slate-900">{{ inv.summe_netto }}</td>
+              <td></td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>
@@ -120,30 +191,37 @@
 
     {% if val %}
     <div>
-      <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-500">KoSIT-Validierung</h2>
+      <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">KoSIT-Validierung</h2>
       <div class="mt-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <div class="flex items-center justify-between">
-          <span class="text-sm text-slate-500">{{ val.validator_version or '' }}</span>
-          <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset
-            {% if val.is_valid %}bg-emerald-50 text-emerald-800 ring-emerald-600/20{% else %}bg-rose-50 text-rose-800 ring-rose-600/20{% endif %}">
-            {{ 'gültig' if val.is_valid else 'ungültig' }}
-          </span>
+          <div class="flex items-center gap-3">
+            <span class="flex h-9 w-9 items-center justify-center rounded-full
+              {% if val.is_valid %}bg-emerald-50 text-emerald-600{% else %}bg-rose-50 text-rose-600{% endif %}">
+              {% if val.is_valid %}<svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5"><path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z" clip-rule="evenodd"/></svg>
+              {% else %}<svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5"><path d="M6.225 4.811a1 1 0 0 1 1.414 0L10 7.172l2.361-2.36a1 1 0 1 1 1.414 1.414L11.414 8.586l2.361 2.36a1 1 0 1 1-1.414 1.415L10 10l-2.361 2.36a1 1 0 1 1-1.414-1.414l2.36-2.361-2.36-2.36a1 1 0 0 1 0-1.415Z"/></svg>{% endif %}
+            </span>
+            <div>
+              <div class="font-medium text-slate-900">{{ 'Konform mit EN 16931' if val.is_valid else 'Validierung fehlgeschlagen' }}</div>
+              <div class="text-xs text-slate-500">{{ val.validator_version or '' }}</div>
+            </div>
+          </div>
+          <span class="text-[11px] text-slate-400 tabular-nums">{{ val.duration_ms }} ms</span>
         </div>
         {% if val.issues %}
-        <ul class="mt-3 space-y-2 text-sm">
+        <ul class="mt-4 space-y-2 text-sm">
           {% for i in val.issues %}
-          <li class="rounded border border-slate-100 p-2">
-            <span class="mr-2 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset
-              {% if i.severity == 'error' %}bg-rose-50 text-rose-800 ring-rose-600/20
-              {% elif i.severity == 'warning' %}bg-amber-50 text-amber-800 ring-amber-600/20
-              {% else %}bg-slate-50 text-slate-600 ring-slate-500/20{% endif %}">{{ i.severity }}</span>
-            <span class="text-xs text-slate-500 font-mono">{{ i.code }}</span>
-            <div class="mt-1 text-slate-700">{{ i.message }}</div>
+          <li class="rounded-lg border border-slate-100 bg-slate-50/50 p-3">
+            <div class="flex items-center gap-2">
+              <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ring-1 ring-inset
+                {% if i.severity == 'error' %}bg-rose-50 text-rose-800 ring-rose-600/20
+                {% elif i.severity == 'warning' %}bg-amber-50 text-amber-800 ring-amber-600/20
+                {% else %}bg-slate-50 text-slate-600 ring-slate-500/20{% endif %}">{{ i.severity }}</span>
+              <span class="font-mono text-[11px] text-slate-500">{{ i.code }}</span>
+            </div>
+            <div class="mt-1.5 text-slate-700">{{ i.message }}</div>
           </li>
           {% endfor %}
         </ul>
-        {% else %}
-        <p class="mt-2 text-sm text-slate-500">Keine Issues.</p>
         {% endif %}
       </div>
     </div>
@@ -151,22 +229,31 @@
 
     {% if plaus %}
     <div>
-      <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-500">Plausibilität</h2>
+      <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Plausibilität</h2>
       <div class="mt-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset
-          {% if plaus.is_plausible %}bg-emerald-50 text-emerald-800 ring-emerald-600/20{% else %}bg-rose-50 text-rose-800 ring-rose-600/20{% endif %}">
-          {{ 'plausibel' if plaus.is_plausible else 'unplausibel' }}
-        </span>
+        <div class="flex items-start gap-3">
+          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full
+            {% if plaus.is_plausible %}bg-emerald-50 text-emerald-600{% else %}bg-rose-50 text-rose-600{% endif %}">
+            {% if plaus.is_plausible %}<svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5"><path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z" clip-rule="evenodd"/></svg>
+            {% else %}<svg viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5"><path d="M6.225 4.811a1 1 0 0 1 1.414 0L10 7.172l2.361-2.36a1 1 0 1 1 1.414 1.414L11.414 8.586l2.361 2.36a1 1 0 1 1-1.414 1.415L10 10l-2.361 2.36a1 1 0 1 1-1.414-1.414l2.36-2.361-2.36-2.36a1 1 0 0 1 0-1.415Z"/></svg>{% endif %}
+          </span>
+          <div class="flex-1">
+            <div class="font-medium text-slate-900">{{ 'Alle Plausibilitätsprüfungen bestanden' if plaus.is_plausible else (plaus.issues|length ~ ' Auffälligkeiten gefunden') }}</div>
+            <div class="mt-1 text-xs text-slate-500">Geprüft: Summen-Konsistenz · Position × Preis · USt-Summen · IBAN (Mod-97) · USt-ID-Format · Datums-Logik</div>
+          </div>
+        </div>
         {% if plaus.issues %}
-        <ul class="mt-3 space-y-2 text-sm">
+        <ul class="mt-4 space-y-2 text-sm">
           {% for i in plaus.issues %}
-          <li class="rounded border border-slate-100 p-2">
-            <span class="mr-2 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset
-              {% if i.severity == 'error' %}bg-rose-50 text-rose-800 ring-rose-600/20
-              {% elif i.severity == 'warning' %}bg-amber-50 text-amber-800 ring-amber-600/20
-              {% else %}bg-slate-50 text-slate-600 ring-slate-500/20{% endif %}">{{ i.severity }}</span>
-            <span class="text-xs text-slate-500 font-mono">{{ i.code }}</span>
-            <div class="mt-1 text-slate-700">{{ i.message }}</div>
+          <li class="rounded-lg border border-slate-100 bg-slate-50/50 p-3">
+            <div class="flex items-center gap-2">
+              <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ring-1 ring-inset
+                {% if i.severity == 'error' %}bg-rose-50 text-rose-800 ring-rose-600/20
+                {% elif i.severity == 'warning' %}bg-amber-50 text-amber-800 ring-amber-600/20
+                {% else %}bg-slate-50 text-slate-600 ring-slate-500/20{% endif %}">{{ i.severity }}</span>
+              <span class="font-mono text-[11px] text-slate-500">{{ i.code }}</span>
+            </div>
+            <div class="mt-1.5 text-slate-700">{{ i.message }}</div>
           </li>
           {% endfor %}
         </ul>
@@ -177,13 +264,23 @@
 
     {% if pr.get('archive_path') %}
     <div>
-      <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-500">Artefakte</h2>
+      <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Artefakte</h2>
       <div class="mt-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm text-sm">
-        <div class="text-slate-500">Archiv-Pfad</div>
-        <div class="mt-1 font-mono text-xs break-all text-slate-700">{{ pr.archive_path }}</div>
+        <div class="flex items-start gap-3">
+          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-500 ring-1 ring-inset ring-slate-200">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" class="h-5 w-5"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5-.625 9.4 1.875.43 1.875-.43.625-9.4-.625-9.4M3.375 7.5h17.25c.621 0 1.125.504 1.125 1.125V18a2.25 2.25 0 0 1-2.25 2.25H4.5A2.25 2.25 0 0 1 2.25 18V8.625c0-.621.504-1.125 1.125-1.125Z"/></svg>
+          </span>
+          <div class="min-w-0 flex-1">
+            <div class="text-slate-500">Archiv-Pfad</div>
+            <div class="mt-0.5 break-all font-mono text-[11px] text-slate-700">{{ pr.archive_path }}</div>
+            <div class="mt-2 text-[11px] text-slate-400">Original-Datei, JSON-Reports und SHA-256-Manifest sind dort revisionssicher abgelegt.</div>
+          </div>
+        </div>
         {% if pr.lexware_voucher_url %}
-        <div class="mt-3 text-slate-500">Lexware</div>
-        <a class="mt-1 block text-indigo-600 hover:text-indigo-700 text-xs break-all" href="{{ pr.lexware_voucher_url }}" target="_blank" rel="noopener">{{ pr.lexware_voucher_url }}</a>
+        <div class="mt-4 rounded-lg border border-indigo-100 bg-indigo-50/40 p-3">
+          <div class="text-[11px] uppercase tracking-wider text-indigo-500">Lexware-Voucher</div>
+          <a class="mt-1 inline-flex items-center gap-1 break-all text-xs font-medium text-indigo-700 hover:text-indigo-900" href="{{ pr.lexware_voucher_url }}" target="_blank" rel="noopener">{{ pr.lexware_voucher_url }}<svg viewBox="0 0 20 20" fill="currentColor" class="h-3 w-3"><path d="M11 3a1 1 0 1 0 0 2h2.586l-6.293 6.293a1 1 0 1 0 1.414 1.414L15 6.414V9a1 1 0 1 0 2 0V4a1 1 0 0 0-1-1h-5Z"/><path d="M5 5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-3a1 1 0 1 0-2 0v3H5V7h3a1 1 0 0 0 0-2H5Z"/></svg></a>
+        </div>
         {% endif %}
       </div>
     </div>
@@ -191,10 +288,18 @@
 
     {% if job.error %}
     <div>
-      <h2 class="text-sm font-semibold uppercase tracking-wide text-rose-600">Fehler</h2>
+      <h2 class="text-[11px] font-semibold uppercase tracking-wider text-rose-600">Fehler</h2>
       <pre class="mt-3 overflow-x-auto rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900">{{ job.error }}</pre>
     </div>
     {% endif %}
   </section>
 </div>
+
+<style>
+  .stage-item { animation: stage-in 380ms cubic-bezier(0.4, 0, 0.2, 1) backwards; }
+  @keyframes stage-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+</style>
 {% endblock %}
