@@ -165,7 +165,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     async def dashboard_root(request: Request) -> HTMLResponse:
-        return templates.TemplateResponse(request, "index.html", {})
+        return templates.TemplateResponse(
+            request,
+            "index.html",
+            {"api_key": settings.api_key.get_secret_value()},
+        )
 
     @app.get("/jobs/{job_id}/view", response_class=HTMLResponse)
     async def dashboard_job_detail(job_id: str, request: Request) -> HTMLResponse:

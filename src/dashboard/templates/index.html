@@ -106,6 +106,9 @@
   </div>
 </section>
 
+{# Inline API key for protected POST /process — local-demo only, see README #}
+<meta id="api-key-meta" name="x-api-key" content="{{ api_key }}">
+
 {# ─── Toast container ──────────────────────────────────────────────────────── #}
 <div id="toast-stack" class="pointer-events-none fixed right-4 top-4 z-50 flex w-full max-w-sm flex-col gap-2"></div>
 
@@ -463,9 +466,11 @@
 
     const fd = new FormData();
     fd.append("file", file, file.name);
+    const apiKey = document.getElementById("api-key-meta")?.content || "";
+    const headers = apiKey ? { "X-API-Key": apiKey } : {};
     const t = toast({ type: "info", title: "Datei wird hochgeladen", message: file.name, duration: 0 });
     try {
-      const r = await fetch("/process", { method: "POST", body: fd });
+      const r = await fetch("/process", { method: "POST", body: fd, headers });
       const data = await r.json().catch(() => ({}));
       t.close();
       if (r.status === 202) {
