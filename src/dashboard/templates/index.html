@@ -493,23 +493,40 @@
     [...e.target.files].forEach(uploadFile);
     e.target.value = "";
   });
-  ["dragenter","dragover"].forEach(ev =>
-    dropzone.addEventListener(ev, (e) => { e.preventDefault(); setDragOver(true); })
-  );
-  ["dragleave","dragend"].forEach(ev =>
-    dropzone.addEventListener(ev, (e) => { if (e.target === dropzone) setDragOver(false); })
-  );
+
+  // Depth-counter pattern: dragenter/dragleave fire on every child boundary,
+  // so we count them and only flip the visual state when truly entering or
+  // leaving the dropzone subtree.
+  let dragDepth = 0;
+  dropzone.addEventListener("dragenter", (e) => {
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    dragDepth++;
+    setDragOver(true);
+  });
+  dropzone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+  });
+  dropzone.addEventListener("dragleave", (e) => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) setDragOver(false);
+  });
+  dropzone.addEventListener("dragend", () => {
+    dragDepth = 0;
+    setDragOver(false);
+  });
   dropzone.addEventListener("drop", (e) => {
     e.preventDefault();
+    dragDepth = 0;
     setDragOver(false);
     dropzone.classList.add("is-drop-pulse");
     setTimeout(() => dropzone.classList.remove("is-drop-pulse"), 240);
     [...(e.dataTransfer?.files ?? [])].forEach(uploadFile);
   });
   // Prevent the browser navigating when files are dropped outside the zone.
-  ["dragover","drop"].forEach(ev =>
-    window.addEventListener(ev, (e) => { e.preventDefault(); }, false)
-  );
+  window.addEventListener("dragover", (e) => e.preventDefault(), false);
+  window.addEventListener("drop", (e) => e.preventDefault(), false);
 
   // ─── Bootstrap ────────────────────────────────────────────────────────────
   refreshStats();
