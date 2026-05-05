@@ -466,10 +466,18 @@ class LexwareClient:
 
 
 def _normalize_vat(vat: str | None) -> str:
-    """Normalize a VAT id for equality comparison: strip, uppercase, drop spaces."""
+    """Normalize a VAT id for equality comparison.
+
+    Strips, uppercases, and removes spaces / dots / dashes so that the same id
+    matches across formatting variants seen in DE/AT/CH/EU practice:
+    ``DE 123 456 789``, ``ATU12345678``, ``CHE-123.456.789``, etc.
+    """
     if not vat:
         return ""
-    return vat.strip().upper().replace(" ", "")
+    out = vat.strip().upper()
+    for ch in (" ", ".", "-"):
+        out = out.replace(ch, "")
+    return out
 
 
 def _normalize_name(name: str | None) -> str:

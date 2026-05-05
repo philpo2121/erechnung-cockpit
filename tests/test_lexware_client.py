@@ -253,6 +253,56 @@ class TestContactLookup:
         cid = client.find_or_create_contact(_invoice().lieferant)
         assert cid == "c-existing"
 
+    def test_vat_normalization_handles_swiss_format(self, settings_with_token) -> None:
+        # CHE VAT comes in two formats: "CHE-123.456.789" vs "CHE123456789".
+        inv = _invoice()
+        inv.lieferant.adresse.name = "Schweizer AG"
+        inv.lieferant.adresse.land_iso = "CH"
+        inv.lieferant.ust_id = "CHE-123.456.789"
+        fake = _mk_client(
+            [
+                _mk_response(
+                    body={
+                        "content": [
+                            _contact_entry(
+                                "c-ch",
+                                name="Schweizer AG",
+                                vat="CHE123456789",
+                            )
+                        ]
+                    }
+                )
+            ]
+        )
+        client = LexwareClient(settings_with_token, http_client=fake)
+        cid = client.find_or_create_contact(inv.lieferant)
+        assert cid == "c-ch"
+
+    def test_vat_normalization_handles_austrian_format(self, settings_with_token) -> None:
+        # ATU prefix with optional spaces/dashes.
+        inv = _invoice()
+        inv.lieferant.adresse.name = "Österreich GmbH"
+        inv.lieferant.adresse.land_iso = "AT"
+        inv.lieferant.ust_id = "ATU 12345678"
+        fake = _mk_client(
+            [
+                _mk_response(
+                    body={
+                        "content": [
+                            _contact_entry(
+                                "c-at",
+                                name="Österreich GmbH",
+                                vat="atu-12345678",
+                            )
+                        ]
+                    }
+                )
+            ]
+        )
+        client = LexwareClient(settings_with_token, http_client=fake)
+        cid = client.find_or_create_contact(inv.lieferant)
+        assert cid == "c-at"
+
     def test_no_vat_id_uses_name_match_strictly(self, settings_with_token) -> None:
         # No VAT id → exact name match required.
         fake = _mk_client(
