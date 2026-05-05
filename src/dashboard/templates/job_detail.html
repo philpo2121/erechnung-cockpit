@@ -52,10 +52,10 @@
   {# ─── Pipeline ──────────────────────────────────────────────────────────── #}
   <section class="lg:col-span-1">
     <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Pipeline</h2>
-    <ol class="relative mt-3 space-y-3">
+    <ol id="stages-list" class="relative mt-3 space-y-3">
       <span aria-hidden="true" class="absolute left-2 top-3 bottom-3 w-px bg-gradient-to-b from-slate-200 via-slate-200 to-transparent"></span>
       {% for s in human_stages %}
-      <li class="relative pl-7 stage-item" style="animation-delay: {{ loop.index0 * 60 }}ms">
+      <li class="relative pl-7 stage-item" data-stage="{{ s.stage_key }}" style="animation-delay: {{ loop.index0 * 60 }}ms">
         <span class="absolute left-0 top-3 flex h-4 w-4 items-center justify-center rounded-full ring-4 ring-slate-50
           {% if s.success %}bg-emerald-500{% else %}bg-rose-500{% endif %}">
           {% if s.success %}<svg viewBox="0 0 20 20" fill="white" class="h-2.5 w-2.5"><path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z" clip-rule="evenodd"/></svg>
@@ -301,5 +301,107 @@
     from { opacity: 0; transform: translateY(4px); }
     to   { opacity: 1; transform: translateY(0); }
   }
+  .stage-running { animation: stage-running-pulse 1.4s ease-in-out infinite; }
+  @keyframes stage-running-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+    50%      { box-shadow: 0 0 0 6px rgba(99, 102, 241, 0.18); }
+  }
 </style>
+
+<script>
+(() => {
+  const JOB_ID = {{ job.id|tojson }};
+  const JOB_STATUS = {{ job.status|tojson }};
+
+  // Skip live wiring for already-finished jobs.
+  if (JOB_STATUS === "completed" || JOB_STATUS === "failed" || JOB_STATUS === "duplicate") return;
+
+  const STAGE_TITLES = {
+    detect: "Format erkannt",
+    extract: "Daten extrahiert",
+    validate: "Gegen EN 16931 geprüft",
+    plausibility: "Plausibilität geprüft",
+    upload: "An Lexware übergeben",
+    archive: "Revisionssicher archiviert",
+  };
+
+  const list = document.getElementById("stages-list");
+
+  function renderStageCard(stage) {
+    const title = STAGE_TITLES[stage.stage] || stage.stage;
+    const success = !!stage.success;
+    const ms = stage.duration_ms ?? 0;
+    const dur = ms < 100 ? "sofort" : (ms < 1000 ? `${ms} ms` : `${(ms/1000).toFixed(1)} s`);
+    const summary = success ? (stage.output_summary || "") : (stage.error || "");
+    const dot = success ? "bg-emerald-500" : "bg-rose-500";
+    const dotIcon = success
+      ? '<svg viewBox="0 0 20 20" fill="white" class="h-2.5 w-2.5"><path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z" clip-rule="evenodd"/></svg>'
+      : '<svg viewBox="0 0 20 20" fill="white" class="h-2.5 w-2.5"><path d="M6.225 4.811a1 1 0 0 1 1.414 0L10 7.172l2.361-2.36a1 1 0 1 1 1.414 1.414L11.414 8.586l2.361 2.36a1 1 0 1 1-1.414 1.415L10 10l-2.361 2.36a1 1 0 1 1-1.414-1.414l2.36-2.361-2.36-2.36a1 1 0 0 1 0-1.415Z"/></svg>';
+    const li = document.createElement("li");
+    li.className = "relative pl-7 stage-item";
+    li.dataset.stage = stage.stage;
+    li.innerHTML = `
+      <span class="absolute left-0 top-3 flex h-4 w-4 items-center justify-center rounded-full ring-4 ring-slate-50 ${dot}">${dotIcon}</span>
+      <div class="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm transition-shadow">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-medium text-slate-900">${title}</span>
+          <span class="text-[11px] text-slate-400 tabular-nums">${dur}</span>
+        </div>
+        <div class="mt-1 text-xs leading-relaxed ${success ? "text-slate-500" : "text-rose-600"}">${summary}</div>
+      </div>`;
+    return li;
+  }
+
+  function ensureRunningPlaceholder(active = true) {
+    let el = document.getElementById("stage-running-placeholder");
+    if (!active) { el?.remove(); return; }
+    if (el) return;
+    el = document.createElement("li");
+    el.id = "stage-running-placeholder";
+    el.className = "relative pl-7";
+    el.innerHTML = `
+      <span class="absolute left-0 top-3 flex h-4 w-4 items-center justify-center rounded-full bg-indigo-500 ring-4 ring-slate-50">
+        <span class="absolute h-4 w-4 animate-ping rounded-full bg-indigo-400 opacity-60"></span>
+      </span>
+      <div class="stage-running rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 shadow-sm">
+        <div class="flex items-center gap-2">
+          <span class="font-medium text-indigo-900">Stage läuft …</span>
+        </div>
+        <div class="mt-1 text-xs leading-relaxed text-indigo-700/80">Pipeline arbeitet — Updates erscheinen automatisch.</div>
+      </div>`;
+    list.appendChild(el);
+  }
+
+  ensureRunningPlaceholder(true);
+
+  let ws = null;
+  let reconnectDelay = 2000;
+  function connect() {
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    ws = new WebSocket(`${proto}//${location.host}/ws/jobs`);
+    ws.addEventListener("message", (event) => {
+      let payload;
+      try { payload = JSON.parse(event.data); } catch (_) { return; }
+      if (payload.type === "stage_completed" && payload.job_id === JOB_ID && payload.stage) {
+        // Avoid duplicate insert if same stage already rendered.
+        if (!list.querySelector(`li[data-stage="${payload.stage.stage}"]`)) {
+          list.insertBefore(renderStageCard(payload.stage), document.getElementById("stage-running-placeholder"));
+        }
+      } else if (payload.type === "job_completed" && payload.job?.id === JOB_ID) {
+        ensureRunningPlaceholder(false);
+        // Reload to render the fully humanized + invoice-data view.
+        setTimeout(() => location.reload(), 350);
+      } else if (payload.type === "job_failed" && payload.job?.id === JOB_ID) {
+        ensureRunningPlaceholder(false);
+        setTimeout(() => location.reload(), 350);
+      }
+    });
+    ws.addEventListener("close", () => { setTimeout(connect, reconnectDelay); reconnectDelay = Math.min(reconnectDelay * 2, 8000); });
+    ws.addEventListener("error", () => { try { ws?.close(); } catch (_) {} });
+    ws.addEventListener("open", () => { reconnectDelay = 2000; });
+  }
+  connect();
+  window.addEventListener("beforeunload", () => { try { ws?.close(); } catch (_) {} });
+})();
+</script>
 {% endblock %}
